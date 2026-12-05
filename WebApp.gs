@@ -23,10 +23,26 @@
  * Point d'entrée HTTP — sert l'interface mobile.
  */
 function doGet() {
-  return HtmlService.createHtmlOutputFromFile('Mobile')
-    .setTitle('🏠 Gestion Locataires')
+  return pageInterface('Mobile', 'webapp')
+    .setTitle('Gestion Locataires')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+/**
+ * Ligne active de l'onglet Locataires (panneau latéral), 0 si la sélection
+ * est ailleurs. Hors du Sheet (web app), la sélection n'a pas de sens.
+ * @return {number}
+ */
+function webGetLigneActive() {
+  try {
+    var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+    if (!sheet || sheet.getName() !== 'Locataires') return 0;
+    var row = sheet.getActiveRange().getRow();
+    return row >= 2 ? row : 0;
+  } catch (e) {
+    return 0;
+  }
 }
 
 
@@ -108,6 +124,9 @@ function webGetTenants() {
     var chambre = data[r][iChambre] || '';
     var actif = statutValueIsActif(rawStatut);
     var dateFin = iDateFin >= 0 ? data[r][iDateFin] : '';
+    var dateFinTexte = (dateFin instanceof Date)
+      ? (isNaN(dateFin.getTime()) ? '' : formatValue(dateFin))
+      : (dateFin || '').toString().trim();
     tenants.push({
       row: r + 1,
       nom: nom,
@@ -119,6 +138,8 @@ function webGetTenants() {
       // État des documents (badges UI)
       bail: iBail >= 0 ? !!(data[r][iBail] || '').toString().trim() : false,
       edl: iEdl >= 0 ? !!(data[r][iEdl] || '').toString().trim() : false,
+      // Date de sortie connue : la web app ouvre alors la section « Sortie »
+      dateFin: dateFinTexte,
       // Quittance du mois courant déjà envoyée pour cette chambre ?
       quittanceMois: chambresPayees['' + parseInt(chambre, 10)] === true
     });
@@ -455,6 +476,36 @@ function webEnvoyerAttestationAssurance(row) {
   return { ok: true, message: '✅ Attestation générée\n' + result.pdfFile.getName() + '\n📧 Brouillon créé pour ' + tenant['EMAIL'] };
 }
 
+/** Brouillon de réponse au préavis (équivalent web de menuRepondrePreavis). */
+function webRepondrePreavis(row) {
+  var tenant = getTenantByRow(row);
+  var config = getConfig();
+  var chambre = getChambreData(tenant['Chambre']);
+  createReponsePreavisDraft(tenant, config, chambre);
+  var dernierLoyer = parseEuro(tenant['Dernier_Loyer']);
+  return {
+    ok: true,
+    message: '✅ Brouillon de réponse au préavis créé\n' + tenant['EMAIL'] +
+      (isNaN(dernierLoyer) ? '\n⚠️ Dernier_Loyer vide : montant à compléter dans le brouillon' : '')
+  };
+}
+
+/**
+ * Brouillon à l'ami qui réalise l'EDL, avec le lien du Google Doc de travail
+ * (équivalent web de menuEnvoyerEDLAmi). Le partage du Doc reste manuel.
+ */
+function webEnvoyerEDLAmi(row) {
+  var tenant = getTenantByRow(row);
+  var config = getConfig();
+  var chambre = getChambreData(tenant['Chambre']);
+  createEDLAmiDraft(tenant, config, chambre);
+  return {
+    ok: true,
+    message: '✅ Brouillon créé pour ' + config['EMAIL_AMI_EDL'] +
+      '\nPartagez le Google Doc de l\'EDL avec cette adresse avant l\'envoi.'
+  };
+}
+
 
 // ---------------------------------------------------------------------------
 // NOUVEAU — Gestion "Actif" (colonne A) + envoi direct quittance 1 clic
@@ -496,6 +547,20 @@ function webSetActif(row, actif) {
  * @return {{ok:boolean, message:string}}
  */
 function webEnvoyerQuittanceDirecte(row, force) {
+  // Deux appuis rapprochés (ou deux appareils) lisent « Suivi Loyers » avant
+  // que la première quittance y soit inscrite : sans verrou, les deux partent.
+  var verrou = LockService.getScriptLock();
+  if (!verrou.tryLock(30000)) {
+    throw new Error('Un envoi de quittance est déjà en cours. Réessayez dans quelques secondes.');
+  }
+  try {
+    return envoyerQuittanceDirecteSousVerrou(row, force);
+  } finally {
+    verrou.releaseLock();
+  }
+}
+
+function envoyerQuittanceDirecteSousVerrou(row, force) {
   var tenant = getTenantByRow(row);
   var config = getConfig();
   var chambre = getChambreData(tenant['Chambre']);
@@ -505,14 +570,15 @@ function webEnvoyerQuittanceDirecte(row, force) {
   }
   if (!tenant['EMAIL']) throw new Error('Pas d\'email pour ce colocataire.');
 
-  // Garde anti-double-envoi : quittance du mois en cours déjà enregistrée ?
-  if (!force && webQuittanceDejaEnvoyee(tenant['Chambre'])) {
-    throw new Error('Quittance du mois en cours déjà envoyée pour cette chambre (voir « Suivi Loyers »). Renvoi annulé.');
-  }
-
   // Mois visé : suivant à partir du 25 (virement de fin de mois), sinon
   // mois en cours. Même règle que le libellé du bouton côté UI.
   var cible = getMoisQuittanceCible();
+
+  // Garde anti-double-envoi : quittance du mois cible déjà enregistrée ?
+  if (!force && webQuittanceDejaEnvoyee(tenant['Chambre'])) {
+    throw new Error('Quittance de ' + cible.label + ' déjà envoyée pour cette chambre (voir « Suivi Loyers »). Renvoi annulé.');
+  }
+
   var mois = cible.mois;
   var annee = cible.annee;
 
