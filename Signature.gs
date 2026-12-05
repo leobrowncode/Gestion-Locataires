@@ -762,7 +762,7 @@ function resoudreDocSource(typeDoc, tenant, config) {
     // dans la liste des blocages du récapitulatif.
     var erreur = new Error(
       'Google Doc « ' + meta.libelle + ' » introuvable (colonne ' + meta.colonneDoc +
-      ' vide) — générez d\'abord le document (menu 🏠 Gestion Locataire ▸ 📄 Générer ' +
+      ' vide) — générez d\'abord le document (menu Gestion Locataire ▸ Documents bail et EDL ▸ Générer ' +
       (typeDoc === 'BAIL' ? 'le bail' : 'l\'état des lieux') + ').\n' +
       'Aucune demande de signature n\'a été créée.');
     erreur.codeMetier = SIGNATURE_ERREURS.DOC_SOURCE_ABSENT;
@@ -1539,7 +1539,7 @@ function envoyerDemandeSignatureVerrouillee(ctx, pre, dryRun, options) {
       'détectés par Documenso ne correspondent pas à ce qui était attendu.\n  • ' +
       verif.problemes.join('\n  • ') +
       '\nAucun email n\'a été envoyé. Corrigez les modèles Google Docs, annulez cette enveloppe ' +
-      '(🚫 Annuler une demande de signature), régénérez le document, puis relancez.';
+      '(Documents bail et EDL ▸ Annuler une demande de signature), régénérez le document, puis relancez.';
     majDemandeSignature(ligne, {
       'status': SIGNATURE_STATUTS.ERROR,
       'lastErrorCode': SIGNATURE_ERREURS.CHAMPS_INVALIDES,
@@ -1690,12 +1690,12 @@ function signatureMessageErreur(e, etape, envelopeId, signatureRequestId) {
   if (id) {
     lignes.push('Enveloppe Documenso concernée : ' + id + ' — elle EXISTE côté Documenso.');
     lignes.push('Ne relancez pas l\'envoi tel quel : reprenez cette campagne, ou annulez-la ' +
-                '(🚫 Annuler une demande de signature) — sinon vous créerez un doublon.');
+                '(Documents bail et EDL ▸ Annuler une demande de signature) — sinon vous créerez un doublon.');
   } else if (e && e.safeToRetry) {
     lignes.push('Aucune enveloppe n\'a été créée : vous pouvez relancer l\'envoi sans risque ' +
                 'de doublon.');
   } else {
-    lignes.push('Statut incertain côté Documenso : actualisez le statut (🔄) avant de relancer.');
+    lignes.push('Statut incertain côté Documenso : actualisez le statut (Actualiser les statuts de signature) avant de relancer.');
   }
 
   if (signatureRequestId) lignes.push('Campagne : ' + signatureRequestId);
@@ -2562,7 +2562,7 @@ function signatureBlocageRegeneration(tenant, typeDoc) {
          (signee ? 'qui a été signé.' : 'parti en signature.') + '\n' +
          (signee
            ? 'Le PDF signé reste archivé dans Drive, mais le lien avec le document de travail est rompu.'
-           : 'Annulez d\'abord la campagne (🚫 Annuler une demande de signature) si vous voulez repartir de zéro.');
+           : 'Annulez d\'abord la campagne (Documents bail et EDL ▸ Annuler une demande de signature) si vous voulez repartir de zéro.');
 }
 
 /**

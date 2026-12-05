@@ -8,7 +8,7 @@
 // 2. Extensions > Apps Script
 // 3. Coller ce code dans l'éditeur
 // 4. Sauvegarder (Ctrl+S)
-// 5. Recharger le Google Sheet → le menu "🏠 Gestion Locataire" apparaît
+// 5. Recharger le Google Sheet → le menu "Gestion Locataire" apparaît
 //
 // PRÉREQUIS :
 // - Google Sheet avec les onglets : Locataires, Config, Chambres, Templates
@@ -28,38 +28,122 @@
 // 1. MENU PERSONNALISÉ
 // ---------------------------------------------------------------------------
 
+var MENU_TITRE = 'Gestion Locataire';
+
+/**
+ * Structure du menu, par fréquence d'usage. Chaque entrée est soit
+ * [libellé, fonction], soit '-' (séparateur), soit { sousMenu, entrees }.
+ * Les noms de fonctions sont des points d'entrée publics : ne pas les
+ * renommer sans migrer les déclencheurs et la doc.
+ */
+var MENU_GESTION = [
+  ['Panneau locataire', 'menuOuvrirPanneau'],
+  '-',
+  { sousMenu: 'Quittances et loyers', entrees: [
+    ['Quittance de la ligne active', 'menuGenererQuittance'],
+    ['Quittances des lignes sélectionnées', 'menuGenererQuittancesGroupees']
+  ] },
+  { sousMenu: 'Locataires et rotations', entrees: [
+    ['Demander les pièces justificatives', 'menuDemandePieces'],
+    ['Envoyer le dossier de location', 'menuEnvoyerDossierLocation'],
+    ['Envoyer l\'attestation d\'assurance', 'menuEnvoyerAttestationAssurance'],
+    '-',
+    ['Répondre au préavis', 'menuRepondrePreavis'],
+    ['Envoyer le lien de l\'EDL à l\'ami', 'menuEnvoyerEDLAmi']
+  ] },
+  { sousMenu: 'Documents bail et EDL', entrees: [
+    ['Générer bail + EDL', 'menuGenererBailEtEDL'],
+    ['Générer le bail', 'menuGenererBail'],
+    ['Générer l\'état des lieux', 'menuGenererEDL'],
+    '-',
+    ['Envoyer en signature', 'menuEnvoyerEnSignature'],
+    ['Actualiser les statuts de signature', 'menuActualiserStatutsSignature'],
+    ['Annuler une demande de signature', 'menuAnnulerSignature']
+  ] },
+  { sousMenu: 'Comptabilité', entrees: [
+    ['Ajouter une charge', 'menuAjouterCharge'],
+    ['Importer un relevé bancaire (CSV)', 'menuImporterCSV'],
+    ['Importer un tableau d\'amortissement', 'menuImporterAmortissement'],
+    ['Actualiser le bilan des charges', 'menuActualiserBilan']
+  ] },
+  '-',
+  { sousMenu: 'Réglages', entrees: [
+    ['Archiver les dossiers inactifs', 'menuArchiverDossiersInactifs'],
+    ['Réparer le suivi des loyers', 'menuReparerSuiviLoyers'],
+    ['Installer les déclencheurs automatiques', 'menuInstallerDeclencheurs']
+  ] }
+];
+
+/** Ajoute les entrées de MENU_GESTION (ou d'un sous-menu) à `menu`. */
+function construireMenu(ui, menu, entrees) {
+  for (var i = 0; i < entrees.length; i++) {
+    var e = entrees[i];
+    if (e === '-') {
+      menu.addSeparator();
+    } else if (e.sousMenu) {
+      menu.addSubMenu(construireMenu(ui, ui.createMenu(e.sousMenu), e.entrees));
+    } else {
+      menu.addItem(e[0], e[1]);
+    }
+  }
+  return menu;
+}
+
 /**
  * Crée le menu personnalisé au chargement du Google Sheet.
  */
 function onOpen() {
-  SpreadsheetApp.getUi()
-    .createMenu('🏠 Gestion Locataire')
-    .addItem('📄 Générer le bail', 'menuGenererBail')
-    .addItem('📄 Générer l\'état des lieux', 'menuGenererEDL')
-    .addItem('📄 Générer bail + EDL', 'menuGenererBailEtEDL')
-    .addSeparator()
-    .addItem('📧 Demander les pièces justificatives', 'menuDemandePieces')
-    .addItem('📧 Envoyer le dossier de location', 'menuEnvoyerDossierLocation')
-    .addSeparator()
-    .addItem('🧾 Générer la quittance + brouillon email', 'menuGenererQuittance')
-    .addItem('🧾🧾 Quittances groupées (lignes sélectionnées)', 'menuGenererQuittancesGroupees')
-    .addSeparator()
-    .addItem('🛡️ Envoyer attestation d\'assurance', 'menuEnvoyerAttestationAssurance')
-    .addSeparator()
-    .addItem('✍️ Envoyer en signature (Documenso)', 'menuEnvoyerEnSignature')
-    .addItem('🔄 Actualiser les statuts de signature', 'menuActualiserStatutsSignature')
-    .addItem('🚫 Annuler une demande de signature', 'menuAnnulerSignature')
-    .addSeparator()
-    .addItem('📩 Répondre au préavis (consignes ménage)', 'menuRepondrePreavis')
-    .addItem('📧 Envoyer le lien de l\'EDL à l\'ami', 'menuEnvoyerEDLAmi')
-    .addItem('🗂️ Archiver les dossiers inactifs (→ OLD)', 'menuArchiverDossiersInactifs')
-    .addItem('🔧 Réparer le suivi des loyers', 'menuReparerSuiviLoyers')
-    .addSeparator()
-    .addItem('➕ Ajouter une charge', 'menuAjouterCharge')
-    .addItem('📊 Importer relevé CSV banque', 'menuImporterCSV')
-    .addItem('🏦 Importer tableau d\'amortissement', 'menuImporterAmortissement')
-    .addItem('📈 Actualiser le bilan charges', 'menuActualiserBilan')
-    .addToUi();
+  var ui = SpreadsheetApp.getUi();
+  construireMenu(ui, ui.createMenu(MENU_TITRE), MENU_GESTION).addToUi();
+}
+
+/**
+ * Menu : panneau latéral (même interface que la web app), positionné sur
+ * la ligne active de l'onglet Locataires.
+ */
+function menuOuvrirPanneau() {
+  var html = pageInterface('Mobile', 'panneau').setTitle(MENU_TITRE);
+  SpreadsheetApp.getUi().showSidebar(html);
+}
+
+/**
+ * Évalue un fichier HTML comme modèle : permet `<?!= include('Styles') ?>`
+ * et expose `contexte` ('webapp' | 'panneau' | 'dialogue') à la page.
+ * @return {HtmlOutput}
+ */
+function pageInterface(fichier, contexte) {
+  var t = HtmlService.createTemplateFromFile(fichier);
+  t.contexte = contexte || 'dialogue';
+  return t.evaluate();
+}
+
+/** Contenu brut d'un fichier HTML du projet (feuille de styles partagée). */
+function include(fichier) {
+  return HtmlService.createHtmlOutputFromFile(fichier).getContent();
+}
+
+/**
+ * Menu : installe (ou réinstalle) les deux déclencheurs automatiques.
+ * Idempotent : chaque installeur supprime son doublon avant de recréer.
+ */
+function menuInstallerDeclencheurs() {
+  var ui = SpreadsheetApp.getUi();
+  try {
+    var confirm = ui.alert(
+      'Déclencheurs automatiques',
+      'Installer ou réinstaller :\n\n' +
+      '- archivage des dossiers inactifs, le 1er du mois vers 6 h ;\n' +
+      '- suivi des signatures Documenso, toutes les heures.\n\n' +
+      'Continuer ?',
+      ui.ButtonSet.YES_NO
+    );
+    if (confirm !== ui.Button.YES) return;
+    installerTriggerArchivage();
+    installerTriggerSignatures();
+    ui.alert('Déclencheurs installés', 'Archivage mensuel et suivi horaire des signatures actifs.', ui.ButtonSet.OK);
+  } catch (e) {
+    ui.alert('Erreur', e.message, ui.ButtonSet.OK);
+  }
 }
 
 
@@ -1222,8 +1306,8 @@ function menuEnvoyerDossierLocation() {
     var chambre = getChambreData(tenant['Chambre']);
 
     // Vérifier que bail et EDL sont générés
-    if (!tenant['ID_PDF_BAIL']) throw new Error('Générez d\'abord le bail (📄 Générer le bail).');
-    if (!tenant['ID_PDF_EDL']) throw new Error('Générez d\'abord l\'état des lieux (📄 Générer l\'état des lieux).');
+    if (!tenant['ID_PDF_BAIL']) throw new Error('Générez d\'abord le bail (Documents bail et EDL ▸ Générer le bail).');
+    if (!tenant['ID_PDF_EDL']) throw new Error('Générez d\'abord l\'état des lieux (Documents bail et EDL ▸ Générer l\'état des lieux).');
 
     var premierLoyer = parseEuro(tenant['1er_Loyer']);
     var cautionVal = parseFloat(chambre['Caution']) || 0;
@@ -1766,7 +1850,7 @@ function findEDLDocId(tenant, config) {
   }
   if (!best) {
     throw new Error('Google Doc EDL introuvable pour ' + tenant['Locataire_Nom'] +
-                    '. Générez l\'EDL (📄 Générer l\'état des lieux) ou renseignez la colonne ID_DOC_EDL.');
+                    '. Générez l\'EDL (Documents bail et EDL ▸ Générer l\'état des lieux) ou renseignez la colonne ID_DOC_EDL.');
   }
   return best.getId();
 }
@@ -1846,6 +1930,30 @@ function menuEnvoyerEDLAmi() {
   }
 }
 
+/** Lève une erreur si la réponse au préavis ne peut pas être préparée. */
+function verifierPreavis(tenant) {
+  if (!tenant['EMAIL']) throw new Error('Pas d\'adresse email pour ce locataire.');
+  if (!(tenant['Date_Fin'] instanceof Date)) {
+    throw new Error('Renseignez d\'abord la colonne Date_Fin (date de sortie) pour ce locataire.');
+  }
+}
+
+/**
+ * Brouillon Gmail de réponse au préavis (template REPONSE_PREAVIS).
+ * Partagé par le menu et la web app.
+ * @return {GmailDraft}
+ */
+function createReponsePreavisDraft(tenant, config, chambre) {
+  verifierPreavis(tenant);
+  var template = getEmailTemplate('REPONSE_PREAVIS');
+  var objet = replaceEmailPlaceholders(template.objet, tenant, config, chambre);
+  var corps = replaceEmailPlaceholders(template.corps, tenant, config, chambre);
+  return GmailApp.createDraft(tenant['EMAIL'], objet, '', {
+    htmlBody: corps,
+    name: config['Bailleur_Nom']
+  });
+}
+
 /**
  * Menu : Créer un brouillon Gmail de réponse au préavis du locataire,
  * avec les consignes de ménage (chambre + parties communes) et le rappel
@@ -1859,10 +1967,7 @@ function menuRepondrePreavis() {
     var config = getConfig();
     var chambre = getChambreData(tenant['Chambre']);
 
-    if (!tenant['EMAIL']) throw new Error('Pas d\'adresse email pour ce locataire.');
-    if (!(tenant['Date_Fin'] instanceof Date)) {
-      throw new Error('Renseignez d\'abord la colonne Date_Fin (date de sortie) pour ce locataire.');
-    }
+    verifierPreavis(tenant);
 
     var dernierLoyer = parseEuro(tenant['Dernier_Loyer']);
     var dernierLoyerStr = isNaN(dernierLoyer)
@@ -1887,14 +1992,7 @@ function menuRepondrePreavis() {
     );
     if (confirm !== ui.Button.YES) return;
 
-    var template = getEmailTemplate('REPONSE_PREAVIS');
-    var objet = replaceEmailPlaceholders(template.objet, tenant, config, chambre);
-    var corps = replaceEmailPlaceholders(template.corps, tenant, config, chambre);
-
-    GmailApp.createDraft(tenant['EMAIL'], objet, '', {
-      htmlBody: corps,
-      name: config['Bailleur_Nom']
-    });
+    createReponsePreavisDraft(tenant, config, chambre);
 
     ui.alert('Brouillon créé ✓',
       'Brouillon de réponse au préavis créé dans Gmail pour ' + tenant['EMAIL'] + '.\n\n' +
