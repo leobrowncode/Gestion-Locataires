@@ -22,7 +22,8 @@ préavis, archivage — plus un module de comptabilité des charges.
 | `Documenso.gs` | Client de l'API Documenso V2 (signature électronique) — couche HTTP dédiée |
 | `Signature.gs` | Signature électronique : campagnes bail / EDL entrée / EDL sortie, marqueurs, suivi, archivage des documents signés |
 | `WebApp.gs` | Back-end de la web app mobile (point d'entrée `doGet`, wrappers `web*`) |
-| `Mobile.html` | Interface mobile installable sur l'écran d'accueil (PWA) |
+| `Mobile.html` | Interface mobile installable sur l'écran d'accueil (PWA), réutilisée comme panneau latéral du Sheet |
+| `Styles.html` | Feuille de style commune (IBM Plex, accordéons, info-bulles), incluse par toutes les pages HTML |
 | `Compta_Form.html` | Dialogue « Ajouter une charge » |
 | `Compta_CSV.html` | Dialogue d'import d'un relevé bancaire CSV |
 | `Compta_Amort.html` | Dialogue d'import d'un tableau d'amortissement de prêt |
@@ -46,7 +47,8 @@ Les quatre derniers onglets sont créés automatiquement à la première utilisa
 
 1. **Projet Apps Script** — dans le Google Sheet : *Extensions ▸ Apps Script*, puis créer un fichier
    par entrée du tableau ci-dessus (`.gs` en fichiers Script, `.html` en fichiers HTML, avec
-   exactement les mêmes noms : `Mobile`, `Compta_Form`, `Compta_CSV`, `Compta_Amort`).
+   exactement les mêmes noms : `Mobile`, `Styles`, `Compta_Form`, `Compta_CSV`, `Compta_Amort`).
+   Ou, plus simple : `clasp push` depuis ce dépôt (`.claspignore` liste les fichiers envoyés).
 2. **Onglet `Config`** — renseigner les clés attendues (identité du bailleur, caractéristiques du
    logement, IDs Drive des templates et dossiers). Liste complète dans
    [`CLAUDE.md` §3.3](CLAUDE.md).
@@ -54,15 +56,19 @@ Les quatre derniers onglets sont créés automatiquement à la première utilisa
    d'assurance, avec des placeholders `{{Nom_Variable}}` ; coller leurs IDs dans `Config`.
 4. **Onglet `Templates`** — créer les templates d'emails. Corps HTML prêts à l'emploi dans
    [`docs/configuration-sheet.md`](docs/configuration-sheet.md).
-5. **Menu** — recharger le Sheet : le menu `🏠 Gestion Locataire` apparaît.
+5. **Menu** : recharger le Sheet, le menu `Gestion Locataire` apparaît. Les actions sont rangées
+   par usage (Quittances et loyers, Locataires et rotations, Documents bail et EDL, Comptabilité,
+   Réglages) ; « Panneau locataire » ouvre la web app dans un panneau latéral, calée sur la ligne
+   sélectionnée.
 6. **Web app** (optionnel) — *Déployer ▸ Nouveau déploiement ▸ Application Web*, exécuter en tant
    que soi-même, accès « Moi uniquement ». Ouvrir l'URL sur mobile et l'ajouter à l'écran d'accueil.
-7. **Archivage automatique** (optionnel) — exécuter une fois `installerTriggerArchivage` pour
-   déplacer chaque mois les dossiers des locataires partis vers `LOCATAIRES/OLD`.
+7. **Déclencheurs** (optionnel) : menu *Réglages ▸ Installer les déclencheurs automatiques*
+   (archivage mensuel vers `LOCATAIRES/OLD` et suivi horaire des signatures). Équivaut à exécuter
+   `installerTriggerArchivage` et `installerTriggerSignatures` depuis l'éditeur.
 8. **Signature électronique** (optionnel) — token Documenso dans les propriétés de script,
    marqueurs internes (`[[SIGNATURE_BAILLEUR_BAIL]]`, `[[DATE_LOCATAIRE_SORTIE]]`…) à ajouter dans
    les cellules de signature des modèles de bail et d'EDL, puis exécuter une fois
-   `installerTriggerSignatures`. Procédure détaillée : [`docs/documenso.md`](docs/documenso.md).
+   `installerTriggerSignatures` (ou le menu Réglages). Procédure détaillée : [`docs/documenso.md`](docs/documenso.md).
 
 ## Workflows
 
@@ -109,4 +115,5 @@ vraie demande de signature**.
 npm test      # contrôle de syntaxe + tests unitaires
 npm run lint  # syntaxe .gs et JS des .html, recherche de secrets versionnés
 npm run check # les deux
+npm run apercu # pages HTML hors ligne dans apercu/, données fictives
 ```

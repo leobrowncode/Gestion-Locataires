@@ -30,7 +30,7 @@ chargent le vrai code. Les points faibles se concentrent sur trois zones :
 |---|---|---|---|
 | 1 | Rotation dans le mois : la quittance du nouveau locataire écrase le loyer proratisé du sortant dans `Suivi Loyers`, et la web app affiche la quittance du nouveau comme « déjà envoyée » | Haute | `Code.gs:800`, `WebApp.gs:123` |
 | 2 | Import CSV bancaire : les crédits (loyers reçus) sont importés comme charges (`Math.abs`), et les mots-clés `lcl`, `boursorama`, `echeance pret`… classent la mensualité entière (capital compris) en « Intérêts d'emprunt », en doublon avec l'import du tableau d'amortissement | Haute (fiscal) | `Code_Compta.gs:310`, `Code_Compta.gs:33` |
-| 3 | « Quittance 1 clic » sans verrou : deux appuis rapprochés (ou deux appareils) envoient deux emails au locataire | Moyenne | `WebApp.gs:498` |
+| 3 | « Quittance 1 clic » sans verrou : deux appuis rapprochés (ou deux appareils) envoient deux emails au locataire | Moyenne (corrigé dans cette PR) | `WebApp.gs:498` |
 | 4 | Le lien « Signer maintenant » du bailleur (lien porteur, qui permet de signer à sa place) est stocké en clair dans l'onglet `SignatureRequests`, et la web app autorise l'affichage dans n'importe quel cadre (`ALLOWALL`) | Moyenne (sécurité) | `Signature.gs:1602`, `WebApp.gs:29` |
 | 5 | Injection HTML dans l'aperçu d'import CSV : le libellé bancaire est inséré via `innerHTML` | Basse (corrigé dans cette PR) | `Compta_CSV.html:444` |
 
@@ -102,13 +102,17 @@ Hors périmètre de cette PR (changement de modèle de données, à valider).
 `LockService`. Le contrôle « déjà envoyée » lit `Suivi Loyers` avant l'écriture : deux appels
 simultanés passent tous les deux. La signature, elle, est protégée par `signatureAcquerirVerrou`.
 
+Corrigé dans cette PR : `webEnvoyerQuittanceDirecte` prend désormais le verrou de script (30 s)
+et délègue à `envoyerQuittanceDirecteSousVerrou` ; un second appel concurrent est refusé avec un
+message explicite (test « quittance 1 clic : un envoi en cours bloque le second »).
+
 Autres écarts sur le même flux :
 
 - le menu propose par défaut le **mois en cours**, la web app le **mois cible** (bascule au mois
   suivant à partir du 25, `JOUR_BASCULE_MOIS_SUIVANT`). Une quittance générée le 27 depuis le menu
   porte sur un autre mois que depuis la web app ;
-- le message d'erreur de `webEnvoyerQuittanceDirecte` parle de « mois en cours » alors qu'il
-  s'agit du mois cible ;
+- le message d'erreur de `webEnvoyerQuittanceDirecte` parlait de « mois en cours » alors qu'il
+  s'agit du mois cible (libellé corrigé dans cette PR) ;
 - `{{Date_Paiement}}` vaut la **date de génération** (`Code.gs:743`), pas la date réelle du
   virement.
 
@@ -123,8 +127,8 @@ Autres écarts sur le même flux :
   part intérêts est déductible.
 - La correspondance par sous-chaîne est fragile : `free` (Internet) attrape aussi « freelance »,
   un nom de banque attrape n'importe quel virement émis par cette banque.
-- `Compta_Amort.html` accepte `.xls` / `.xlsx` mais lit le fichier comme du texte : un classeur
-  Excel produit un aperçu illisible.
+- `Compta_Amort.html` acceptait `.xls` / `.xlsx` mais lisait le fichier comme du texte : un classeur
+  Excel produisait un aperçu illisible. Le sélecteur n'accepte plus que `.csv` / `.txt` (cette PR).
 - `genererBilan` exclut silencieusement les catégories absentes de `CATEGORIES_CHARGES_LIST` (une
   catégorie saisie à la main disparaît du bilan), et produit un tableau mensuel pour **chaque**
   année, contrairement à ce que décrit `CLAUDE.md`.
@@ -257,7 +261,7 @@ et §5.5ter).
 |---|---|---|
 | P1 | Suivi des loyers par quittance (locataire + chambre + mois) au lieu d'une cellule par chambre | Modèle de données de `Suivi Loyers` + `addSuiviLoyer` + `webGetTenants` + migration |
 | P1 | Import CSV : ignorer les crédits, retirer les noms de banques des mots-clés intérêts | `parseCSVBanque`, `MOTS_CLES_CATEGORIE`, aperçu |
-| P2 | Verrou `LockService` sur la quittance 1 clic | `webEnvoyerQuittanceDirecte` |
+| P2 | ~~Verrou `LockService` sur la quittance 1 clic~~ (fait dans cette PR) | `webEnvoyerQuittanceDirecte` |
 | P2 | Ne plus stocker `bailleurSigningUrl` dans le Sheet, revoir `ALLOWALL` | `Signature.gs`, `WebApp.gs` |
 | P2 | Factoriser le flux de quittance (4 copies) | `Code.gs`, `WebApp.gs` |
 | P3 | Nettoyage des PDF non signés une seule fois par campagne | `nettoyerPdfsDejaSignes` |

@@ -5,7 +5,7 @@ locataire, sans serveur supplémentaire : tout tient dans Google Apps Script, un
 et l'API Documenso V2.
 
 - **Code** : [`Documenso.gs`](../Documenso.gs) (transport HTTP), [`Signature.gs`](../Signature.gs)
-  (métier), section « Signature électronique » de [`Mobile.html`](../Mobile.html).
+  (métier), bloc « Signature » de la carte « Dossier locataire » de [`Mobile.html`](../Mobile.html).
 - **Suivi** : onglet `SignatureRequests` du Google Sheet, une ligne par campagne.
 - **Archivage** : `LOCATAIRES/<Locataire>/Signature/` dans Drive.
 
@@ -90,7 +90,7 @@ détecté. Pour chaque marqueur :
 Une fois les modèles modifiés :
 
 1. régénérer le bail et l'état des lieux du locataire de test (le Google Doc de travail est reconstruit) ;
-2. cocher **Mode test (DRY_RUN)** dans la web app, puis lancer une campagne ;
+2. cocher **Mode test** dans la web app, puis lancer une campagne ;
 3. le résultat liste les placeholders détectés — attendu : `{{signature,r1}}`, `{{date,r1}}`,
    `{{signature,r2}}`, `{{date,r2}}`, exactement quatre par document ;
 4. ouvrir le PDF `…_NON_SIGNE.pdf` déposé dans `LOCATAIRES/<Locataire>/Signature/` et vérifier
@@ -130,7 +130,7 @@ d'**entrée** deviennent des placeholders et ceux de **sortie** sont effacés. L
 envoyé, signé, puis archivé sous `…_EDL_ENTREE_<NOM>_SIGNE.pdf`.
 
 **À la sortie** — la personne qui réalise l'état des lieux complète **le même Google Doc**, que le
-bailleur lui a partagé (lien envoyé par « 📧 Envoyer le lien de l'EDL à l'ami ») : états de sortie,
+bailleur lui a partagé (lien envoyé par « Envoyer le lien de l'EDL à l'ami ») : états de sortie,
 relevés, commentaires, clés. **Sans régénérer** l'EDL, ce qui effacerait les constats. Le système
 fait ensuite une **nouvelle** copie technique ; cette fois les marqueurs de **sortie** deviennent
 des placeholders et ceux d'**entrée** sont effacés. Le PDF de sortie contient donc les données
@@ -311,7 +311,8 @@ casse, la fiche retrouve simplement les campagnes par l'onglet `SignatureRequest
 
 ### 8.4 Déclencheur de suivi
 
-À exécuter **une seule fois**, depuis l'éditeur Apps Script :
+À exécuter **une seule fois**, depuis le menu *Gestion Locataire ▸ Réglages ▸ Installer les
+déclencheurs automatiques* (qui installe aussi l'archivage mensuel), ou depuis l'éditeur Apps Script :
 
 ```
 installerTriggerSignatures()
@@ -321,8 +322,8 @@ Il installe `triggerSuiviSignatures` toutes les heures : les campagnes non termi
 interrogées, les statuts mis à jour, et les documents signés téléchargés puis archivés. La fonction
 supprime d'abord les déclencheurs homonymes — la relancer ne crée jamais de doublon.
 
-La web app signale « ⚠️ Suivi horaire non installé » tant que ce n'est pas fait. Le bouton
-**🔄 Actualiser les statuts** fait le même travail à la demande, et est idempotent.
+La web app affiche « suivi horaire absent » dans l'en-tête du bloc Signature tant que ce n'est pas fait. Le bouton
+**Actualiser les statuts** fait le même travail à la demande, et est idempotent.
 
 ---
 
