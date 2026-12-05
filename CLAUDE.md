@@ -29,7 +29,7 @@ L'objectif est d'automatiser le cycle de vie d'un locataire :
 | `Signature.gs` | Signature électronique : campagnes, marqueurs internes → placeholders, copies techniques, idempotence, onglet `SignatureRequests`, suivi, archivage Drive, menus + wrappers `web*` du module |
 | `WebApp.gs` | Back-end de la web app mobile : `doGet`, lecture par ligne (`getTenantByRow`), wrappers `web*` sans `SpreadsheetApp.getUi()` |
 | `Mobile.html` | Interface mobile (PWA) servie par `doGet`, réutilisée comme panneau latéral du Sheet (`menuOuvrirPanneau`) — cf. §5.5ter |
-| `Styles.html` | Design system commun (IBM Plex Sans/Mono, jetons de couleur, accordéons, info-bulles « i ») + script des info-bulles. Inclus par toutes les pages via `<?!= include('Styles') ?>` |
+| `Styles.html` | Design system commun (IBM Plex Sans/Mono, jetons de couleur, boutons, champs, info-bulles « i » des dialogues Compta). Inclus par toutes les pages via `<?!= include('Styles') ?>` ; la web app y ajoute ses propres styles (cartes, onglets, feuilles du bas) |
 | `Compta_Form.html` | Boîte de dialogue « Ajouter une charge » (`menuAjouterCharge`) |
 | `Compta_CSV.html` | Boîte de dialogue d'import d'un relevé CSV bancaire (`menuImporterCSV`) |
 | `Compta_Amort.html` | Boîte de dialogue d'import d'un tableau d'amortissement (`menuImporterAmortissement`) |
@@ -490,34 +490,57 @@ variable `contexte` lue dans `body[data-contexte]`) :
 - `panneau` : panneau latéral du Sheet (`menuOuvrirPanneau`), mise en page compacte, bouton
   « Ligne active » qui se cale sur la ligne sélectionnée de l'onglet `Locataires` (`webGetLigneActive`).
 
-Peu de texte : les explications vivent dans des info-bulles (icône « i », `.aide` / `.info` /
-`.bulle` de `Styles.html`, ouvertes au survol, au focus clavier ou au toucher, fermées par Échap).
-Trois sections repliables (`details.section`), état mémorisé dans `localStorage` (`gl.sections`) :
+Mobile d'abord (une main, boutons de 52 px minimum, cartes aérées). **Aucun texte explicatif
+visible par défaut** : chaque explication est une entrée du dictionnaire `AIDES`, ouverte par un
+bouton (i) `data-aide="<clé>"` dans une feuille du bas (`#feuille-aide`), fermée par OK, Échap ou
+le voile. Un test vérifie que chaque `data-aide` pointe vers une clé de `AIDES` et qu'aucune
+`.bulle` ne subsiste dans la page. Les surcharges propres à la web app (jetons de couleur, cartes,
+onglets, feuilles) vivent dans le `<style>` de `Mobile.html` ; `Styles.html` reste partagé avec
+les dialogues Compta.
 
-1. **Quittances** (ouverte par défaut) : résumé « mois cible · envoyées/actifs » dans l'en-tête,
-   une ligne par coloc actif (`renderActifs`) avec « Envoyer » (envoi direct) ou « Envoyée » +
-   « Renvoyer » (`force = true`). Sous-section repliée **Autre mois** : sélecteur `#q-tenant`
-   (**actifs uniquement**, aligné sur `isTenantParti`), `#mois` / `#annee` →
-   `genQuittanceMoisChoisi()` → PDF + **brouillon** Gmail.
-2. **Dossier locataire** : **un seul sélecteur** `#tenant` (tous locataires) + badges d'état, puis
-   trois blocs ouverts selon l'avancement (`phaseDe`) : `Date_Fin` renseignée → **Sortie** ; bail ou
-   EDL manquant → **Entrée** ; sinon **Signature**. Le choix manuel d'un bloc est respecté jusqu'au
-   prochain changement de locataire (`BLOCS_AUTO`).
+Quatre écrans (`afficher(ecran, row)`, `naviguer`, `retour`). En web app, `naviguer` empile l'écran
+dans `google.script.history` : le bouton retour du téléphone revient à l'accueil. Hors web app
+(panneau, aperçu), l'historique est désactivé.
+
+1. **Accueil** : d'abord **Quittances** : pilule du mois cible (`webGetMeta` →
+   `getMoisQuittanceCible`), barre de progression envoyées/actifs, puis une carte par coloc actif
+   (`renderQuittances`) : pastille de chambre, nom, statut « Envoyée » / « À envoyer », et un bouton
+   pleine largeur « Envoyer la quittance » (envoi direct, `confirm()` puis
+   `webEnvoyerQuittanceDirecte(row, false)`), « Renvoyer » (`force = true`) ou « Email manquant »
+   (désactivé). L'en-tête de la carte ouvre le dossier. Dessous, **Dossiers** (`renderDossiers`) :
+   locataires éligibles à la signature, anciens locataires repliés ; puis deux tuiles « Autre mois »
+   et « Nouveau candidat ».
+2. **Dossier** (écran dédié) : carte d'identité (chambre, nom, puces Actif / Bail / EDL / Email,
+   date de sortie), puis trois vues commutées par des **onglets fixés en bas** (`choisirOnglet`) :
    - **Entrée** : 1 pièces (`webDemandePieces`), 2 bail + EDL, 3 dossier, 4 attestation d'assurance
-     (`webEnvoyerAttestationAssurance`), puis sous-bloc replié « Régénérer » (Bail / EDL).
-   - **Signature** (masqué si `eligibleSignature` est faux) : alertes seulement si utiles (token
-     absent, suivi horaire absent, mode test forcé), **trois lignes d'état** (`webGetSignatureEtat`
-     → `etatSignatureLocataire`) avec un **bouton principal adapté à l'état** (Envoyer en signature,
-     Signer maintenant, Actualiser, Document signé, Reprendre la campagne) et « Annuler » tant que la
-     campagne n'est pas terminale ; « Bail + EDL d'entrée, une enveloppe » ; case **Mode test** ;
-     « Actualiser les statuts » (limité au locataire). Tout envoi passe d'abord par
-     `webPreparerSignature` (sans effet de bord), qui affiche le récapitulatif (logement, locataire
-     et email, bailleur et email, documents, type d'EDL, ordre, emplacement Drive, demande existante)
-     et ne révèle le bouton de confirmation qu'ensuite (`SIG_PRET`). Le bloc se replie de lui-même
-     quand bail et EDL d'entrée sont signés.
+     (`webEnvoyerAttestationAssurance`), puis carte « Régénérer » (Bail / EDL), visible dès qu'un
+     des deux existe.
+   - **Signature** (onglet masqué si `eligibleSignature` est faux) : alertes seulement si utiles
+     (token absent, suivi horaire absent, mode test forcé), une carte par document
+     (`webGetSignatureEtat` → `etatSignatureLocataire`) avec statut, dates de signature et un
+     **bouton principal adapté à l'état** (Envoyer en signature, Signer maintenant, Actualiser,
+     Document signé, Reprendre la campagne) + « Annuler » tant que la campagne n'est pas terminale ;
+     carte « Bail + EDL d'entrée, une enveloppe » seulement si les deux sont à envoyer ;
+     interrupteur **Mode test** ; « Actualiser les statuts » (limité au locataire). Tout envoi passe
+     d'abord par `webPreparerSignature` (sans effet de bord) : le récapitulatif (logement, locataire
+     et email, bailleur et email, documents, type d'EDL, ordre, emplacement Drive, demande
+     existante) s'ouvre dans une feuille du bas (`#feuille-recap`) dont le bouton « Confirmer
+     l'envoi » n'est actif qu'ensuite (`SIG_PRET`). Fermer la feuille annule la préparation.
    - **Sortie** : 1 réponse au préavis (`webRepondrePreavis`), 2 lien de l'EDL à l'ami
-     (`webEnvoyerEDLAmi`), 3 raccourci vers le bloc Signature (EDL de sortie).
-3. **Nouveau candidat** (repliée) : email libre, nom et chambre facultatifs → `webDemandePiecesLibre`.
+     (`webEnvoyerEDLAmi`), 3 raccourci vers l'onglet Signature (EDL de sortie).
+
+   L'onglet ouvert d'office suit l'avancement (`phaseDe`) : `Date_Fin` renseignée → Sortie ; bail
+   ou EDL manquant → Entrée ; sinon Signature. Un choix manuel est respecté jusqu'au prochain
+   changement de dossier (`ONGLET_AUTO`). Le dossier ouvert est mémorisé par ligne **et** par nom :
+   après un tri de l'onglet `Locataires`, `recalerDossier` le retrouve par son nom, ou revient à
+   l'accueil s'il est ambigu.
+3. **Autre mois** (rattrapage) : sélecteur `#q-tenant` (**actifs uniquement**, aligné sur
+   `isTenantParti`), puces Email / Quittance du mois cible, `#mois` / `#annee` →
+   `genQuittanceMoisChoisi()` → PDF + **brouillon** Gmail.
+4. **Nouveau candidat** : email, nom et chambre facultatifs → `demandePiecesLibre()` →
+   `webDemandePiecesLibre`.
+
+Dans le panneau latéral, un bouton (icône liste) ouvre directement le dossier de la ligne active.
 
 ⚠️ `setLoading(false)` réactive **tous** les boutons : `syncSignatureUI()` réapplique l'état réel du
 bouton de confirmation après chaque action, et `sigConfirmer()` re-vérifie `SIG_PRET` côté client

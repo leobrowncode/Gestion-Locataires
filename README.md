@@ -23,7 +23,7 @@ préavis, archivage — plus un module de comptabilité des charges.
 | `Signature.gs` | Signature électronique : campagnes bail / EDL entrée / EDL sortie, marqueurs, suivi, archivage des documents signés |
 | `WebApp.gs` | Back-end de la web app mobile (point d'entrée `doGet`, wrappers `web*`) |
 | `Mobile.html` | Interface mobile installable sur l'écran d'accueil (PWA), réutilisée comme panneau latéral du Sheet |
-| `Styles.html` | Feuille de style commune (IBM Plex, accordéons, info-bulles), incluse par toutes les pages HTML |
+| `Styles.html` | Feuille de style commune (IBM Plex, boutons, champs, info-bulles), incluse par toutes les pages HTML |
 | `Compta_Form.html` | Dialogue « Ajouter une charge » |
 | `Compta_CSV.html` | Dialogue d'import d'un relevé bancaire CSV |
 | `Compta_Amort.html` | Dialogue d'import d'un tableau d'amortissement de prêt |
