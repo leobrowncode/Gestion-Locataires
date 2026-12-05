@@ -2118,6 +2118,31 @@ test('pages HTML : chaque appel google.script.run vise une fonction serveur', ()
   });
 });
 
+test('pages HTML : chaque gestionnaire on*="f(" appelle une fonction définie dans la page', () => {
+  PAGES_HTML.forEach((nom) => {
+    const html = fs.readFileSync(path.join(RACINE, nom), 'utf8');
+    const definies = new Set([...html.matchAll(/function\s+([A-Za-z_$][\w$]*)\s*\(/g)].map((m) => m[1]));
+    const appelees = new Set([...html.matchAll(/\bon[a-z]+="\s*([A-Za-z_$][\w$]*)\s*\(/g)].map((m) => m[1]));
+    assert(appelees.size > 0, nom + ' : aucun gestionnaire détecté');
+    appelees.forEach((fn) => assert(definies.has(fn), nom + ' : gestionnaire sans fonction : ' + fn));
+  });
+});
+
+test('web app : accueil centré sur les quittances, explications derrière un bouton (i)', () => {
+  const html = fs.readFileSync(path.join(RACINE, 'Mobile.html'), 'utf8');
+  const accueil = html.slice(html.indexOf('id="ecran-accueil"'), html.indexOf('id="ecran-dossier"'));
+  assert(accueil.indexOf('id="q-cartes"') !== -1, 'cartes de quittance sur l\'accueil');
+  assert(accueil.indexOf('id="q-cartes"') < accueil.indexOf('id="liste-dossiers"'),
+         'les quittances avant les dossiers');
+  assertAbsent(html, 'class="bulle"', 'plus d\'info-bulle affichée au survol');
+
+  const bloc = html.slice(html.indexOf('var AIDES = {'), html.indexOf('};', html.indexOf('var AIDES = {')));
+  const aides = new Set([...bloc.matchAll(/^\s+(\w+): \[/gm)].map((m) => m[1]));
+  const boutons = [...html.matchAll(/data-aide(?:="|', ')(\w+)/g)].map((m) => m[1]);
+  assert(boutons.length >= 10, 'boutons (i) présents');
+  boutons.forEach((cle) => assert(aides.has(cle), 'texte d\'aide manquant : ' + cle));
+});
+
 test('pages HTML : styles partagés inclus, aucun modèle dans le JavaScript', () => {
   PAGES_HTML.forEach((nom) => {
     const html = fs.readFileSync(path.join(RACINE, nom), 'utf8');
