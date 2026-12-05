@@ -489,7 +489,7 @@ test('le bailleur est r1 et signe en premier, le locataire r2', () => {
   assertEgal(payload.meta.signingOrder, 'SEQUENTIAL', 'enveloppe en mode séquentiel');
 });
 
-test('après distribution : URL de signature du bailleur conservée', () => {
+test('après distribution : URL du bailleur renvoyée, jamais écrite dans le Sheet', () => {
   const env = harness.creerEnvironnement();
   env.urlFetch.setRouteur(routeur({
     get: () => ({ code: 200, corps: enveloppe('DRAFT', { items: itemsPour(env, 'BAIL') }) })
@@ -500,7 +500,9 @@ test('après distribution : URL de signature du bailleur conservée', () => {
   assertEgal(res.statut, 'AWAITING_BAILLEUR', 'en attente du bailleur');
 
   const suivi = lignesSuivi(env)[0];
-  assertEgal(suivi.bailleurSigningUrl, 'https://app.documenso.com/sign/tok1', 'URL tracée');
+  assertEgal(suivi.bailleurSigningUrl, '', 'lien porteur absent du suivi');
+  assertAbsent(JSON.stringify(env.onglets.get('SignatureRequests').valeurs), '/sign/',
+               'aucun lien de signature dans l\'onglet');
   assertEgal(String(suivi.bailleurRecipientId), '101', 'recipientId du bailleur');
   assertEgal(String(suivi.locataireRecipientId), '102', 'recipientId du locataire');
 });
@@ -1524,7 +1526,7 @@ test('fiche locataire : trois lignes d\'état, bouton principal adapté', () => 
   const bail = etat.find((d) => d.cle === 'BAIL');
   assertEgal(bail.statut, 'AWAITING_BAILLEUR', 'en attente du bailleur');
   assertEgal(bail.actionPrincipale.cle, 'SIGNER', 'bouton « Signer maintenant »');
-  assertEgal(bail.bailleurSigningUrl, 'https://app.documenso.com/sign/tok1', 'URL du bailleur');
+  assert(!('bailleurSigningUrl' in bail), 'la fiche ne transporte pas le lien porteur');
   assertEgal(etat.find((d) => d.cle === 'EDL_ENTREE').statut, 'NON_ENVOYE',
              'l\'EDL n\'est pas affecté par la campagne du bail');
 });
@@ -2315,6 +2317,7 @@ test('migration du suivi des loyers : idempotente', () => {
   assertEgal(res.importees, 0, 'rien de réimporté');
   assertEgal(res.dejaPresentes, 5, 'tout est déjà présent');
   assertEgal(JSON.stringify(journal(env).map((l) => l.slice(0, 6))), apresPremiere, 'journal inchangé');
+  assertEgal(env.ctx.migrerDonnees().loyers.importees, 0, 'idem via migrerDonnees');
 });
 
 test('migration du suivi des loyers : automatique à la première quittance', () => {
@@ -2439,6 +2442,65 @@ test('contrôle des intérêts : mensualité importée et doublon du mois signal
   assertEgal(res.map((l) => l.row).join(','), '3,4', 'février : tableau + mensualité');
   assertContient(res[1].motif, 'hors tableau', 'mensualité hors tableau');
   assertContient(res[0].motif, 'plusieurs lignes', 'doublon du mois');
+});
+
+// ---------------------------------------------------------------------------
+// Signature : lien du bailleur et web app
+// ---------------------------------------------------------------------------
+
+test('signature : le lien du bailleur est relu chez Documenso, jamais stocké', () => {
+  const env = harness.creerEnvironnement();
+  env.urlFetch.setRouteur(routeur({
+    get: () => ({ code: 200, corps: enveloppe('PENDING', { items: itemsPour(env, 'BAIL') }) })
+  }));
+  const res = env.ctx.envoyerDemandeSignature(2, 'BAIL');
+  const sheet = env.onglets.get('SignatureRequests');
+  const col = sheet.valeurs[0].indexOf('bailleurSigningUrl');
+  // Valeur laissée par une version précédente
+  sheet.valeurs[1][col] = 'https://app.documenso.com/sign/ANCIEN';
+
+  const lien = env.ctx.webGetSigningUrlBailleur(res.signatureRequestId);
+  assertEgal(lien.url, 'https://app.documenso.com/sign/tok1', 'lien courant, pas la valeur stockée');
+  assertEgal(sheet.valeurs[1][col], 'https://app.documenso.com/sign/ANCIEN', 'la lecture n\'écrit rien');
+
+  env.ctx.actualiserStatutsSignature();
+  assertEgal(sheet.valeurs[1][col], '', 'l\'actualisation efface l\'ancien lien');
+  assertAbsent(JSON.stringify(sheet.valeurs), '/sign/', 'plus aucun lien porteur dans l\'onglet');
+});
+
+test('signature : purge des liens stockés idempotente', () => {
+  const env = harness.creerEnvironnement();
+  assertEgal(env.ctx.purgerLiensSignatureStockes(), 0, 'sans onglet de suivi');
+  assert(!env.onglets.has('SignatureRequests'), 'la purge ne crée pas l\'onglet');
+
+  env.urlFetch.setRouteur(routeur({
+    get: () => ({ code: 200, corps: enveloppe('DRAFT', { items: itemsPour(env, 'BAIL') }) })
+  }));
+  env.ctx.envoyerDemandeSignature(2, 'BAIL');
+  const sheet = env.onglets.get('SignatureRequests');
+  sheet.valeurs[1][sheet.valeurs[0].indexOf('bailleurSigningUrl')] = 'https://app.documenso.com/sign/x';
+
+  assertEgal(env.ctx.purgerLiensSignatureStockes(), 1, 'un lien effacé');
+  assertEgal(env.ctx.purgerLiensSignatureStockes(), 0, 'relancer ne fait rien');
+  assertEgal(env.ctx.migrerDonnees().liensEffaces, 0, 'idem via migrerDonnees');
+});
+
+test('web app : servie sans ALLOWALL (pas d\'affichage dans une iframe tierce)', () => {
+  const env = harness.creerEnvironnement();
+  const appels = [];
+  const sortie = {
+    setTitle() { appels.push('setTitle'); return sortie; },
+    addMetaTag() { appels.push('addMetaTag'); return sortie; },
+    setXFrameOptionsMode(mode) { appels.push('xframe:' + mode); return sortie; }
+  };
+  env.ctx.HtmlService = {
+    XFrameOptionsMode: { ALLOWALL: 'ALLOWALL', DEFAULT: 'DEFAULT' },
+    createTemplateFromFile: () => ({ evaluate: () => sortie })
+  };
+  env.ctx.doGet();
+  assert(appels.indexOf('setTitle') !== -1, 'page servie');
+  assertEgal(appels.filter((a) => a.indexOf('xframe:') === 0).join(), '', 'mode d\'iframe par défaut');
+  assertAbsent(fs.readFileSync(path.join(RACINE, 'WebApp.gs'), 'utf8'), 'ALLOWALL', 'ALLOWALL retiré');
 });
 
 // ---------------------------------------------------------------------------

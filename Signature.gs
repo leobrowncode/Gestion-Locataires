@@ -36,7 +36,9 @@ var SIGNATURE_SHEET_NAME = 'SignatureRequests';
 
 /**
  * Colonnes de l'onglet SignatureRequests — une ligne = une campagne Documenso.
- * Les noms sont ceux du modèle de données métier, en l'état.
+ * Les noms sont ceux du modèle de données métier, en l'état. Les colonnes sont
+ * positionnelles : `bailleurSigningUrl` reste à sa place mais n'est plus
+ * jamais écrite (lien porteur, relu à la demande depuis Documenso).
  */
 var SIGNATURE_HEADERS = [
   'signatureRequestId', 'externalId', 'dossierId', 'tenantRow', 'locationId',
@@ -1599,7 +1601,6 @@ function envoyerDemandeSignatureVerrouillee(ctx, pre, dryRun, options) {
     'status': SIGNATURE_STATUTS.AWAITING_BAILLEUR,
     'bailleurRecipientId': destBailleur ? destBailleur.id : '',
     'locataireRecipientId': destLocataire ? destLocataire.id : '',
-    'bailleurSigningUrl': urlBailleur,
     'lastErrorCode': '',
     'lastErrorMessage': ''
   });
@@ -1811,6 +1812,7 @@ function actualiserStatutsSignature(deps) {
   // Les campagnes déjà terminées ne sont plus interrogées, mais leurs PDF non
   // signés (Signature/ et dossier du locataire) sont retirés s'ils traînent.
   try { nettoyerPdfsDejaSignes(deps.filtreDossierId); } catch (ignoreNettoyage) {}
+  try { purgerLiensSignatureStockes(); } catch (ignorePurge) {}
 
   var demandes = lireDemandesSignature().filter(function(d) {
     var st = (d['status'] || '').toString().toUpperCase();
@@ -1863,17 +1865,6 @@ function actualiserStatutsSignature(deps) {
         'lastErrorCode': '',
         'lastErrorMessage': ''
       };
-
-      // L'URL de signature du bailleur peut manquer (erreur après
-      // distribution) : on la récupère dès qu'elle est utile.
-      if (!(d['bailleurSigningUrl'] || '').toString().trim() &&
-          etat.statut === SIGNATURE_STATUTS.AWAITING_BAILLEUR) {
-        try {
-          var liens = client.getSigningLinks(enveloppe);
-          var url = liens[(d['bailleurEmail'] || '').toString().toLowerCase()];
-          if (url) patch['bailleurSigningUrl'] = url;
-        } catch (ignoreLiens) {}
-      }
 
       if (etat.statut === SIGNATURE_STATUTS.COMPLETED) {
         // L'enveloppe est signée : la campagne ne passe à COMPLETED qu'une
@@ -2616,7 +2607,6 @@ function etatSignatureLocataire(row) {
       signatureRequestId: courante ? courante['signatureRequestId'] : '',
       envelopeId: courante ? (courante['documensoEnvelopeId'] || '').toString() : '',
       lienSuivi: courante ? signatureLienSuivi(courante['documensoEnvelopeId']) : '',
-      bailleurSigningUrl: courante ? (courante['bailleurSigningUrl'] || '').toString() : '',
       bailleurSignedAt: courante ? (courante['bailleurSignedAt'] || '').toString() : '',
       locataireSignedAt: courante ? (courante['locataireSignedAt'] || '').toString() : '',
       fichierSigneId: fichierDoc,
@@ -2774,16 +2764,14 @@ function webActualiserStatutsSignature(row) {
 
 /**
  * URL de signature du bailleur pour une campagne (bouton « Signer maintenant »).
- * Le lien est relu depuis Documenso s'il n'a pas été conservé.
+ * Ce lien suffit à signer à la place du bailleur : il est relu depuis
+ * Documenso à chaque demande et n'est jamais écrit dans le Sheet.
  * @param {string} signatureRequestId
  * @return {{ok:boolean, url:string, message:string}}
  */
 function webGetSigningUrlBailleur(signatureRequestId) {
   var demande = trouverDemandeParId(signatureRequestId);
   if (!demande) throw new Error('Campagne introuvable : ' + signatureRequestId);
-
-  var url = (demande['bailleurSigningUrl'] || '').toString().trim();
-  if (url) return { ok: true, url: url, message: '' };
 
   var envelopeId = (demande['documensoEnvelopeId'] || '').toString().trim();
   if (!envelopeId) {
@@ -2794,8 +2782,7 @@ function webGetSigningUrlBailleur(signatureRequestId) {
 
   var client = new DocumensoClient();
   var liens = client.getSigningLinks(envelopeId);
-  url = liens[(demande['bailleurEmail'] || '').toString().toLowerCase()] || '';
-  if (url) majDemandeSignature(demande._row, { 'bailleurSigningUrl': url });
+  var url = liens[(demande['bailleurEmail'] || '').toString().toLowerCase()] || '';
 
   return {
     ok: !!url,
@@ -2803,6 +2790,29 @@ function webGetSigningUrlBailleur(signatureRequestId) {
     message: url ? '' : 'Documenso n\'a pas fourni de lien de signature pour le bailleur. ' +
                         'Utilisez l\'email reçu de Documenso, ou l\'interface Documenso.'
   };
+}
+
+/**
+ * Efface les liens de signature du bailleur écrits par les versions
+ * précédentes dans la colonne `bailleurSigningUrl`. Idempotent ; appelé à
+ * chaque actualisation des statuts et par la migration du menu Réglages.
+ * @return {number} Nombre de liens effacés.
+ */
+function purgerLiensSignatureStockes() {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SIGNATURE_SHEET_NAME);
+  if (!sheet || sheet.getLastRow() < 2) return 0;
+  var col = signatureColIndex('bailleurSigningUrl');
+  var plage = sheet.getRange(2, col, sheet.getLastRow() - 1, 1);
+  var valeurs = plage.getValues();
+  var effaces = 0;
+  for (var i = 0; i < valeurs.length; i++) {
+    if ((valeurs[i][0] || '').toString().trim()) {
+      valeurs[i][0] = '';
+      effaces++;
+    }
+  }
+  if (effaces) plage.setValues(valeurs);
+  return effaces;
 }
 
 /**

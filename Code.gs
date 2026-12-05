@@ -71,6 +71,7 @@ var MENU_GESTION = [
   { sousMenu: 'Réglages', entrees: [
     ['Archiver les dossiers inactifs', 'menuArchiverDossiersInactifs'],
     ['Réparer le suivi des loyers', 'menuReparerSuiviLoyers'],
+    ['Migrer les données (loyers, liens de signature)', 'menuMigrerDonnees'],
     ['Installer les déclencheurs automatiques', 'menuInstallerDeclencheurs']
   ] }
 ];
@@ -142,6 +143,44 @@ function menuInstallerDeclencheurs() {
     installerTriggerArchivage();
     installerTriggerSignatures();
     ui.alert('Déclencheurs installés', 'Archivage mensuel et suivi horaire des signatures actifs.', ui.ButtonSet.OK);
+  } catch (e) {
+    ui.alert('Erreur', e.message, ui.ButtonSet.OK);
+  }
+}
+
+/**
+ * Migrations idempotentes (à lancer une fois après mise à jour, relançables) :
+ * historique de "Suivi Loyers" vers "Journal Loyers", et effacement des liens
+ * de signature du bailleur écrits par les versions précédentes.
+ * @return {{loyers:Object, liensEffaces:number}}
+ */
+function migrerDonnees() {
+  return { loyers: migrerSuiviLoyers(), liensEffaces: purgerLiensSignatureStockes() };
+}
+
+/** Menu : lance migrerDonnees et en affiche le compte rendu. */
+function menuMigrerDonnees() {
+  var ui = SpreadsheetApp.getUi();
+  try {
+    var confirm = ui.alert(
+      'Migrer les données',
+      '- copie l\'historique de « Suivi Loyers » dans « Journal Loyers » (une ligne par locataire) ;\n' +
+      '- efface les liens de signature du bailleur stockés dans « SignatureRequests ».\n\n' +
+      '« Suivi Loyers » n\'est pas modifié. Relancer ne duplique rien. Continuer ?',
+      ui.ButtonSet.YES_NO
+    );
+    if (confirm !== ui.Button.YES) return;
+    var res = migrerDonnees();
+    var l = res.loyers;
+    ui.alert('Migration terminée',
+      l.importees + ' montant(s) importé(s) dans « Journal Loyers », dont ' + l.attribuees +
+      ' rattaché(s) à un locataire ; ' + l.dejaPresentes + ' déjà présent(s).\n' +
+      res.liensEffaces + ' lien(s) de signature effacé(s).' +
+      (l.nonAttribuees.length
+        ? '\n\nSans locataire identifiable (chambre partagée ou aucun bail ce mois-là), à compléter ' +
+          'dans la colonne Locataire du journal :\n' + l.nonAttribuees.join('\n')
+        : ''),
+      ui.ButtonSet.OK);
   } catch (e) {
     ui.alert('Erreur', e.message, ui.ButtonSet.OK);
   }

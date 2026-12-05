@@ -808,19 +808,28 @@
   function sigSignerMaintenant(index) {
     var d = SIG_ETAT[index];
     if (!d || !d.signatureRequestId) return;
-    if (d.bailleurSigningUrl) { window.open(d.bailleurSigningUrl, '_blank'); return; }
 
+    // Le lien est relu à chaque fois depuis Documenso : l'onglet est ouvert
+    // pendant le clic, sinon le navigateur bloque l'ouverture asynchrone.
+    var onglet = window.open('', '_blank');
+    if (onglet) onglet.opener = null;
     showLoading('Récupération du lien de signature…');
     setLoading(true);
     google.script.run
       .withSuccessHandler(function(res) {
         setLoading(false);
         hideStatus();
-        if (res.ok && res.url) window.open(res.url, '_blank');
-        else showStatus(res.message, 'err');
+        if (res.ok && res.url) {
+          if (onglet) onglet.location.href = res.url;
+          else window.open(res.url, '_blank');
+        } else {
+          if (onglet) onglet.close();
+          showStatus(res.message, 'err');
+        }
       })
       .withFailureHandler(function(err) {
         setLoading(false);
+        if (onglet) onglet.close();
         showStatus(messageErreur(err), 'err');
       })
       .webGetSigningUrlBailleur(d.signatureRequestId);
