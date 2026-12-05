@@ -1,204 +1,114 @@
 <!DOCTYPE html>
-<html>
+<html lang="fr">
 <head>
   <base target="_top">
   <meta charset="UTF-8">
+  <?!= include('Styles') ?>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: 'Google Sans', Arial, sans-serif;
-      font-size: 13px;
-      color: #333;
-      background: #f8f9fa;
-      display: flex; flex-direction: column; height: 100%; overflow: hidden;
-    }
-    .steps {
-      display: flex; background: #2C5282;
-      padding: 10px 16px 0; gap: 4px;
-    }
-    .step-tab {
-      padding: 7px 14px; color: rgba(255,255,255,0.6);
-      font-size: 12px; font-weight: 500;
-      border-radius: 5px 5px 0 0; cursor: default;
-    }
-    .step-tab.active { background: #f8f9fa; color: #2C5282; font-weight: 700; }
-    .step-tab.done   { color: rgba(255,255,255,0.85); }
-
-    .content { flex: 1; overflow-y: auto; padding: 16px; }
-    h3 { font-size: 13px; font-weight: 700; color: #2C5282; margin-bottom: 10px; }
-
-    .field { margin-bottom: 10px; }
-    label { display: block; font-weight: 600; margin-bottom: 3px; font-size: 12px; color: #444; }
-    input[type=text], select, textarea {
-      width: 100%; border: 1px solid #cbd5e0; border-radius: 5px;
-      padding: 6px 9px; font-size: 12px; outline: none; background: #fff;
-    }
-    input:focus, select:focus, textarea:focus { border-color: #4A90D9; }
-    textarea { height: 100px; resize: vertical; font-family: monospace; font-size: 11px; }
-
-    .sep-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
-    .sep-btn {
-      border: 1px solid #cbd5e0; background: #fff;
-      padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 12px;
-    }
-    .sep-btn.selected { background: #2C5282; color: #fff; border-color: #2C5282; }
-
-    .col-sel-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12px; }
-    .col-sel-row label { width: 140px; margin: 0; font-weight: 500; color: #444; }
-    .col-sel-row select, .col-sel-row input { width: 220px; }
-
-    .preview-map { overflow-x: auto; margin-bottom: 12px; border-radius: 5px; border: 1px solid #e2e8f0; }
-    .preview-map table { border-collapse: collapse; width: 100%; font-size: 11px; }
-    .preview-map th { background: #4A90D9; color: #fff; padding: 5px 8px; white-space: nowrap; }
-    .preview-map td { padding: 4px 8px; border-bottom: 1px solid #e2e8f0; }
-    .col-highlight { background: #FFF3CD !important; }
-
-    .table-wrap { overflow: auto; max-height: 280px; border-radius: 5px; border: 1px solid #e2e8f0; }
-    table { border-collapse: collapse; width: 100%; font-size: 11px; }
-    th { background: #2C5282; color: #fff; padding: 5px 8px; position: sticky; top: 0; }
-    td { padding: 4px 8px; border-bottom: 1px solid #e2e8f0; }
-    tr:nth-child(even) td { background: #EBF3FB; }
-    tr.dupe td { background: #FFF5F5 !important; }
-    .badge {
-      font-size: 10px; padding: 1px 5px; border-radius: 10px; margin-left: 4px;
-    }
-    .badge-dupe   { background: #fed7d7; color: #c53030; }
-    .badge-future { background: #fefcbf; color: #975a16; }
-
-    .summary-box {
-      background: #EBF3FB; border-left: 4px solid #4A90D9;
-      border-radius: 0 5px 5px 0; padding: 10px 14px;
-      font-size: 12px; margin-bottom: 12px; line-height: 1.7;
-    }
-    .summary-box strong { color: #2C5282; }
-
-    .footer {
-      background: #fff; border-top: 1px solid #e2e8f0;
-      padding: 10px 16px; display: flex; justify-content: flex-end;
-      align-items: center; gap: 8px;
-    }
-    .footer-info { flex: 1; font-size: 12px; color: #718096; }
-    button {
-      padding: 7px 16px; border-radius: 5px; border: none;
-      font-size: 13px; cursor: pointer; font-weight: 500;
-    }
-    .btn-sec { background: #e2e8f0; color: #4a5568; }
-    .btn-sec:hover { background: #cbd5e0; }
-    .btn-pri { background: #2C5282; color: #fff; }
-    .btn-pri:hover { background: #1a365d; }
-    .btn-pri:disabled { background: #a0aec0; cursor: not-allowed; }
-
-    .msg { padding: 8px 12px; border-radius: 5px; font-size: 12px; margin-bottom: 10px; }
-    .msg.success { background: #c6f6d5; color: #276749; }
-    .msg.error   { background: #fed7d7; color: #822727; }
-    .msg.info    { background: #bee3f8; color: #2a69ac; }
-    .hidden { display: none !important; }
-    a.sel-all { cursor: pointer; color: #4A90D9; text-decoration: underline; font-size: 11px; }
+    html, body { height: 100%; }
+    body { display: flex; flex-direction: column; background: var(--surface); }
+    .etapes { display: flex; gap: 16px; padding: 12px 16px; border-bottom: 1px solid var(--filet); font-size: 13px; }
+    .etapes span { color: var(--texte-3); }
+    .etapes span.active { color: var(--encre); font-weight: 600; }
+    .etapes span.done { color: var(--texte-2); }
+    .contenu { flex: 1; overflow-y: auto; padding: 16px; }
+    textarea { height: 160px; font-family: var(--mono); font-size: 12px; line-height: 16px; resize: vertical; }
+    .fichier { display: flex; align-items: center; gap: 12px; }
+    .fichier .nom { font-size: 13px; color: var(--texte-2); }
+    .seps { display: flex; gap: 8px; }
+    .seps button { flex: 1; min-height: 36px; font-family: var(--mono); font-size: 13px; }
+    .seps button.selected { border-color: var(--encre); background: var(--page); }
+    .apercu { overflow-x: auto; margin-bottom: 16px; border: 1px solid var(--filet); border-radius: var(--rayon); }
+    .apercu td, .apercu th { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+    .apercu .col-highlight { background: var(--page); color: var(--encre); font-weight: 600; }
+    .colonnes { display: grid; grid-template-columns: 120px 1fr; gap: 8px 12px; align-items: center; max-width: 480px; }
+    .colonnes label { margin: 0; }
+    .total { display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px; }
+    .total .chiffre { font-family: var(--mono); font-size: 28px; line-height: 36px; font-weight: 600; font-feature-settings: "tnum"; }
+    .tableau { border: 1px solid var(--filet); border-radius: var(--rayon); overflow: auto; max-height: 300px; }
+    .barre-sel { display: flex; align-items: center; gap: 12px; margin: 8px 0; font-size: 13px; }
+    .doublon { margin-left: 6px; font-size: 11px; color: var(--attention); }
+    tr.dupe td { color: var(--texte-3); }
+    .pied { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--filet); }
+    .pied .info-pied { flex: 1; font-size: 13px; color: var(--texte-2); }
+    #step3Msg:empty { display: none; }
   </style>
 </head>
-<body>
+<body class="compact">
 
-<div class="steps">
-  <div class="step-tab active" id="tab1">① Coller tableau</div>
-  <div class="step-tab"        id="tab2">② Mapper colonnes</div>
-  <div class="step-tab"        id="tab3">③ Aperçu &amp; Import</div>
+<div class="etapes" aria-label="Étapes">
+  <span class="active" id="tab1"><span class="mono">1</span> Source</span>
+  <span id="tab2"><span class="mono">2</span> Colonnes</span>
+  <span id="tab3"><span class="mono">3</span> Import</span>
 </div>
 
-<!-- ────────────────────────────────────────────────────────────
-     ÉTAPE 1 : Coller / uploader le tableau
-     ──────────────────────────────────────────────────────────── -->
-<div class="content" id="step1">
-  <h3>🏦 Importer les intérêts depuis votre tableau d'amortissement</h3>
-
-  <div class="msg info">
-    Collez ici le tableau d'amortissement de votre banque (CSV ou copié depuis Excel/Calc).
-    Seules les colonnes <strong>Date</strong> et <strong>Intérêts</strong> sont nécessaires.
-    Les échéances futures sont automatiquement ignorées.
-  </div>
-
-  <div class="field">
-    <label>Contenu du tableau (CSV ou texte tabulé)</label>
-    <textarea id="csvText" placeholder="Collez ici le tableau d'amortissement…"></textarea>
-  </div>
-
-  <div class="field">
-    <label style="display:flex;align-items:center;gap:8px;">
-      <input type="file" id="csvFile" accept=".csv,.txt,.xls,.xlsx"
-             style="display:none" onchange="loadFile(this)">
-      <button type="button" class="btn-sec"
-              onclick="document.getElementById('csvFile').click()"
-              style="width:auto;padding:5px 12px;font-size:12px;">
-        📂 Uploader un fichier CSV
-      </button>
-      <span id="csvFileName" style="font-size:11px;color:#718096;font-style:italic;"></span>
+<div class="contenu" id="step1">
+  <div class="champ aide">
+    <label for="csvText">Tableau d'amortissement
+      <span class="info" tabindex="0" role="button" aria-label="Aide" aria-describedby="b-amort">i</span>
+      <span class="bulle" role="tooltip" id="b-amort">CSV, ou cellules copiées depuis un tableur. Seule la part intérêts des échéances passées est importée : le capital n'est pas une charge.</span>
     </label>
+    <textarea id="csvText" spellcheck="false"></textarea>
   </div>
 
-  <div class="field">
-    <label>Séparateur</label>
-    <div class="sep-btns">
-      <button type="button" class="sep-btn" id="sepPoint" onclick="setSep(';')">; (point-virgule)</button>
-      <button type="button" class="sep-btn" id="sepComma" onclick="setSep(',')">',  (virgule)</button>
-      <button type="button" class="sep-btn" id="sepTab"   onclick="setSep('\t')">⇥ (tabulation)</button>
+  <div class="champ fichier">
+    <input type="file" id="csvFile" accept=".csv,.txt" hidden onchange="loadFile(this)">
+    <button type="button" onclick="document.getElementById('csvFile').click()">Choisir un fichier .csv</button>
+    <span class="nom" id="csvFileName"></span>
+  </div>
+
+  <div class="grille champ">
+    <div>
+      <span class="label">Séparateur</span>
+      <div class="seps">
+        <button type="button" id="sepPoint" onclick="setSep(';')">;</button>
+        <button type="button" id="sepComma" onclick="setSep(',')">,</button>
+        <button type="button" id="sepTab" onclick="setSep('\t')">tab</button>
+      </div>
+    </div>
+    <div>
+      <label for="descPrefix">Libellé dans Comptabilité</label>
+      <input type="text" id="descPrefix" value="Intérêts crédit">
     </div>
   </div>
-
-  <div class="field">
-    <label>Libellé à utiliser pour les entrées dans Comptabilité</label>
-    <input type="text" id="descPrefix" value="Intérêts crédit">
-  </div>
 </div>
 
-<!-- ────────────────────────────────────────────────────────────
-     ÉTAPE 2 : Mapping des colonnes
-     ──────────────────────────────────────────────────────────── -->
-<div class="content hidden" id="step2">
-  <h3>Indiquez quelle colonne correspond à chaque champ</h3>
+<div class="contenu" id="step2" hidden>
+  <span class="label">Premières lignes</span>
+  <div class="apercu" id="previewMap"></div>
 
-  <div class="preview-map" id="previewMap"></div>
-
-  <div class="col-sel-row">
-    <label>Colonne Date</label>
+  <div class="colonnes">
+    <label for="dateCol">Date</label>
     <select id="dateCol" onchange="highlightCols()"></select>
-  </div>
-  <div class="col-sel-row">
-    <label>Colonne Intérêts</label>
+    <label for="interetsCol">Intérêts</label>
     <select id="interetsCol" onchange="highlightCols()"></select>
-  </div>
-  <div class="col-sel-row">
-    <label>Ligne de début des données</label>
+    <label for="startRow">Début</label>
     <select id="startRow">
       <option value="1">Ligne 2 (1 ligne d'en-tête)</option>
       <option value="2">Ligne 3 (2 lignes d'en-tête)</option>
-      <option value="0">Ligne 1 (pas d'en-tête)</option>
+      <option value="0">Ligne 1 (sans en-tête)</option>
     </select>
   </div>
-
-  <p style="font-size:11px;color:#718096;margin-top:6px;">
-    💡 Les cellules surlignées en jaune correspondent aux colonnes sélectionnées.
-  </p>
 </div>
 
-<!-- ────────────────────────────────────────────────────────────
-     ÉTAPE 3 : Aperçu + import
-     ──────────────────────────────────────────────────────────── -->
-<div class="content hidden" id="step3">
-  <div class="summary-box" id="summaryBox"></div>
-  <div class="msg hidden" id="step3Msg"></div>
-
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-    <a class="sel-all" onclick="toggleAll()">Tout sélectionner / désélectionner</a>
-    <span id="selInfo" style="font-size:11px;color:#4A90D9;"></span>
+<div class="contenu" id="step3" hidden>
+  <div class="total">
+    <span class="chiffre" id="totalInterets"></span>
+    <span class="legende" id="summaryBox"></span>
   </div>
-
-  <div class="table-wrap">
+  <div class="encadre" id="step3Msg" role="status"></div>
+  <div class="barre-sel">
+    <span class="mono" id="selInfo"></span>
+    <button type="button" class="fantome" onclick="toggleAll()">Tout cocher / décocher</button>
+  </div>
+  <div class="tableau">
     <table>
       <thead>
         <tr>
-          <th>✓</th>
+          <th></th>
           <th>Date</th>
-          <th>Description</th>
-          <th>Intérêts (€)</th>
+          <th>Libellé</th>
+          <th class="montant">Intérêts</th>
         </tr>
       </thead>
       <tbody id="previewBody"></tbody>
@@ -206,11 +116,11 @@
   </div>
 </div>
 
-<div class="footer">
-  <div class="footer-info" id="footerInfo"></div>
-  <button class="btn-sec" id="btnBack" onclick="goBack()" style="display:none">← Retour</button>
-  <button class="btn-pri" id="btnNext" onclick="goNext()">Suivant →</button>
-  <button class="btn-sec" onclick="google.script.host.close()">Fermer</button>
+<div class="pied">
+  <span class="info-pied" id="footerInfo"></span>
+  <button type="button" class="fantome" onclick="google.script.host.close()">Fermer</button>
+  <button type="button" id="btnBack" onclick="goBack()" hidden>Retour</button>
+  <button type="button" class="primaire" id="btnNext" onclick="goNext()">Suivant</button>
 </div>
 
 <script>
@@ -220,15 +130,17 @@
   var parsedRows   = [];
   var allChecked   = true;
 
+  function euros(n) { return n.toFixed(2).replace('.', ',') + ' €'; }
+
   // ─── Séparateur ────────────────────────────────────────────
   function setSep(s) {
     detectedSep = s;
-    ['sepPoint','sepComma','sepTab'].forEach(function(id) {
+    ['sepPoint', 'sepComma', 'sepTab'].forEach(function(id) {
       document.getElementById(id).classList.remove('selected');
     });
-    if (s === ';')   document.getElementById('sepPoint').classList.add('selected');
-    if (s === ',')   document.getElementById('sepComma').classList.add('selected');
-    if (s === '\t')  document.getElementById('sepTab').classList.add('selected');
+    if (s === ';')  document.getElementById('sepPoint').classList.add('selected');
+    if (s === ',')  document.getElementById('sepComma').classList.add('selected');
+    if (s === '\t') document.getElementById('sepTab').classList.add('selected');
   }
   setSep(';');
 
@@ -255,6 +167,12 @@
     reader.readAsText(input.files[0], 'UTF-8');
   }
 
+  // Cellules collées depuis un tableur : tabulations → séparateur détecté.
+  document.getElementById('csvText').addEventListener('paste', function() {
+    var zone = this;
+    setTimeout(function() { autoDetectSep(zone.value); }, 0);
+  });
+
   // ─── Navigation ────────────────────────────────────────────
   function goNext() {
     if (currentStep === 1) {
@@ -275,15 +193,15 @@
 
   function showStep(n) {
     currentStep = n;
-    ['step1','step2','step3'].forEach(function(id, i) {
-      document.getElementById(id).classList.toggle('hidden', i + 1 !== n);
+    ['step1', 'step2', 'step3'].forEach(function(id, i) {
+      document.getElementById(id).hidden = (i + 1 !== n);
     });
-    ['tab1','tab2','tab3'].forEach(function(id, i) {
+    ['tab1', 'tab2', 'tab3'].forEach(function(id, i) {
       document.getElementById(id).classList.toggle('active', i + 1 === n);
       document.getElementById(id).classList.toggle('done', i + 1 < n);
     });
-    document.getElementById('btnBack').style.display = (n > 1) ? '' : 'none';
-    document.getElementById('btnNext').textContent   = (n === 3) ? '⬇ Importer' : 'Suivant →';
+    document.getElementById('btnBack').hidden = (n === 1);
+    document.getElementById('btnNext').textContent = (n === 3) ? 'Importer la sélection' : 'Suivant';
     document.getElementById('footerInfo').textContent = '';
   }
 
@@ -305,7 +223,7 @@
     if (!preview || !preview.length) return;
     var html = '<table id="pvTable"><thead><tr>';
     preview[0].forEach(function(h, ci) {
-      html += '<th id="pvh_' + ci + '">Col ' + ci + (h ? '<br><small>' + esc(h) + '</small>' : '') + '</th>';
+      html += '<th id="pvh_' + ci + '"><span class="mono">' + ci + '</span> ' + esc(h) + '</th>';
     });
     html += '</tr></thead><tbody>';
     for (var ri = 1; ri < preview.length; ri++) {
@@ -320,25 +238,24 @@
   }
 
   function buildColSelectors(headerRow) {
-    // Heuristique : trouver date / intérêts
     var defaultDate = 0, defaultInt = -1;
     headerRow.forEach(function(h, i) {
       var hl = h.toLowerCase();
-      if (/date|ech/.test(hl))                     defaultDate = i;
-      if (/int.r|interet|interest/.test(hl))       defaultInt  = i;
+      if (/date|ech/.test(hl))               defaultDate = i;
+      if (/int.r|interet|interest/.test(hl)) defaultInt  = i;
     });
     if (defaultInt === -1) {
-      // Fallback : dernier avant la dernière colonne (souvent capital, intérêts, mensualité)
+      // Souvent : capital, intérêts, mensualité → l'avant-dernière colonne
       defaultInt = Math.max(1, headerRow.length - 2);
     }
 
-    ['dateCol', 'interetsCol'].forEach(function(id, idx) {
+    ['dateCol', 'interetsCol'].forEach(function(id) {
       var sel = document.getElementById(id);
       sel.innerHTML = '';
       for (var i = 0; i < Math.max(headerRow.length, 6); i++) {
         var o = document.createElement('option');
         o.value = i;
-        o.textContent = 'Col ' + i + (headerRow[i] ? ' — ' + headerRow[i] : '');
+        o.textContent = 'Colonne ' + i + (headerRow[i] ? ' : ' + headerRow[i] : '');
         sel.appendChild(o);
       }
       sel.value = (id === 'dateCol') ? defaultDate : defaultInt;
@@ -346,13 +263,11 @@
   }
 
   function highlightCols() {
-    // Supprimer anciens highlights
     document.querySelectorAll('.col-highlight').forEach(function(el) {
       el.classList.remove('col-highlight');
     });
     var dc = parseInt(document.getElementById('dateCol').value, 10);
     var ic = parseInt(document.getElementById('interetsCol').value, 10);
-
     [dc, ic].forEach(function(ci) {
       var th = document.getElementById('pvh_' + ci);
       if (th) th.classList.add('col-highlight');
@@ -375,7 +290,7 @@
     };
 
     document.getElementById('btnNext').disabled = true;
-    document.getElementById('footerInfo').textContent = '⏳ Analyse en cours…';
+    document.getElementById('footerInfo').textContent = 'Analyse en cours…';
 
     google.script.run
       .withSuccessHandler(function(result) {
@@ -394,22 +309,23 @@
 
   function buildPreviewTable(result) {
     var rows = result.rows;
-    // Résumé
     var totalInterets = rows.reduce(function(s, r) { return s + r.interets; }, 0);
-    var summary = '<strong>' + rows.length + '</strong> échéance(s) passée(s) trouvée(s)';
-    if (result.futureCount > 0)
-      summary += ' — <strong>' + result.futureCount + '</strong> future(s) ignorée(s)';
-    if (result.dupeCount > 0)
-      summary += ' — <strong>' + result.dupeCount + '</strong> doublon(s) pré-décochés';
-    summary += '<br>Total intérêts à importer : <strong>' + totalInterets.toFixed(2) + ' €</strong>';
-    document.getElementById('summaryBox').innerHTML = summary;
+    var resume = [rows.length + ' échéance(s) passée(s)'];
+    if (result.futureCount > 0) resume.push(result.futureCount + ' future(s) ignorée(s)');
+    if (result.dupeCount > 0) resume.push(result.dupeCount + ' doublon(s) décoché(s)');
+    document.getElementById('totalInterets').textContent = euros(totalInterets);
+    document.getElementById('summaryBox').textContent = resume.join(' · ');
+    document.getElementById('step3Msg').textContent = '';
 
     var tbody = document.getElementById('previewBody');
     tbody.innerHTML = '';
 
     if (!rows.length) {
-      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:20px;color:#718096;">'
-                      + 'Aucune échéance passée trouvée. Vérifiez le mapping des colonnes.</td></tr>';
+      var tr0 = document.createElement('tr');
+      var td0 = tdTxt('Aucune échéance passée. Vérifiez les colonnes.');
+      td0.colSpan = 4;
+      tr0.appendChild(td0);
+      tbody.appendChild(tr0);
       return;
     }
 
@@ -417,7 +333,6 @@
       var tr = document.createElement('tr');
       if (r.isDupe) tr.className = 'dupe';
 
-      // Checkbox
       var tdChk = document.createElement('td');
       var chk = document.createElement('input');
       chk.type = 'checkbox';
@@ -427,21 +342,18 @@
       tdChk.appendChild(chk);
       tr.appendChild(tdChk);
 
-      // Date
-      var tdDate = document.createElement('td');
-      tdDate.textContent = r.date;
+      var tdDate = tdTxt(r.date);
       if (r.isDupe) {
         var badge = document.createElement('span');
-        badge.className = 'badge badge-dupe';
-        badge.textContent = 'doublon?';
+        badge.className = 'doublon';
+        badge.textContent = 'doublon ?';
         tdDate.appendChild(badge);
       }
       tr.appendChild(tdDate);
-
-      // Description
       tr.appendChild(tdTxt(r.description));
-      // Intérêts
-      tr.appendChild(tdTxt(r.interets.toFixed(2) + ' €'));
+      var tdInt = tdTxt(euros(r.interets));
+      tdInt.className = 'montant';
+      tr.appendChild(tdInt);
 
       tbody.appendChild(tr);
     });
@@ -461,8 +373,7 @@
       var chk = document.getElementById('chk_' + i);
       if (chk && chk.checked) { n++; total += r.interets; }
     });
-    document.getElementById('selInfo').textContent =
-      n + ' ligne(s) — ' + total.toFixed(2) + ' € à importer';
+    document.getElementById('selInfo').textContent = n + ' ligne(s), ' + euros(total);
   }
 
   function toggleAll() {
@@ -474,7 +385,7 @@
     updateSelInfo();
   }
 
-  // ─── Import final ──────────────────────────────────────────
+  // ─── Import ────────────────────────────────────────────────
   function doImport() {
     var toImport = [];
     parsedRows.forEach(function(r, i) {
@@ -487,15 +398,13 @@
     if (!toImport.length) { alert('Aucune ligne sélectionnée.'); return; }
 
     document.getElementById('btnNext').disabled = true;
-    document.getElementById('footerInfo').textContent = '⏳ Import en cours…';
+    document.getElementById('footerInfo').textContent = 'Import en cours…';
 
     google.script.run
       .withSuccessHandler(function(count) {
         document.getElementById('btnNext').disabled = false;
         document.getElementById('footerInfo').textContent = '';
-        showMsg('success',
-          '✅ ' + count + ' ligne(s) importée(s) dans Comptabilité (catégorie "Intérêts d\'emprunt").');
-        // Décocher tout
+        showMsg('', count + ' ligne(s) importée(s) dans Comptabilité, catégorie « Intérêts d\'emprunt ».');
         parsedRows.forEach(function(_, i) {
           var chk = document.getElementById('chk_' + i);
           if (chk) chk.checked = false;
@@ -505,21 +414,20 @@
       .withFailureHandler(function(e) {
         document.getElementById('btnNext').disabled = false;
         document.getElementById('footerInfo').textContent = '';
-        showMsg('error', '❌ ' + e.message);
+        showMsg('erreur', e.message);
       })
       .importerInteretsCredit(toImport);
   }
 
   function showMsg(type, text) {
     var el = document.getElementById('step3Msg');
-    el.className = 'msg ' + type;
+    el.className = 'encadre' + (type ? ' ' + type : '');
     el.textContent = text;
-    el.classList.remove('hidden');
   }
 
   function esc(s) {
     return (s || '').toString()
-      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 </script>
 </body>

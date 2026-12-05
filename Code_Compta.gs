@@ -133,10 +133,10 @@ function initComptaSheet(sheet) {
  */
 function menuAjouterCharge() {
   getOrCreateComptaSheet();
-  var html = HtmlService.createHtmlOutputFromFile('Compta_Form')
+  var html = pageInterface('Compta_Form', 'dialogue')
     .setWidth(480)
-    .setHeight(510);
-  SpreadsheetApp.getUi().showModalDialog(html, '➕ Ajouter une charge');
+    .setHeight(470);
+  SpreadsheetApp.getUi().showModalDialog(html, 'Ajouter une charge');
 }
 
 /**
@@ -242,10 +242,10 @@ function autoCategorie(description) {
  */
 function menuImporterCSV() {
   getOrCreateComptaSheet();
-  var html = HtmlService.createHtmlOutputFromFile('Compta_CSV')
-    .setWidth(720)
+  var html = pageInterface('Compta_CSV', 'dialogue')
+    .setWidth(760)
     .setHeight(580);
-  SpreadsheetApp.getUi().showModalDialog(html, '📊 Importer un relevé bancaire CSV');
+  SpreadsheetApp.getUi().showModalDialog(html, 'Importer un relevé bancaire');
 }
 
 /**
@@ -645,10 +645,10 @@ function splitCSVLine(line, sep) {
  */
 function menuImporterAmortissement() {
   getOrCreateComptaSheet();
-  var html = HtmlService.createHtmlOutputFromFile('Compta_Amort')
-    .setWidth(700)
-    .setHeight(560);
-  SpreadsheetApp.getUi().showModalDialog(html, '🏦 Importer tableau d\'amortissement');
+  var html = pageInterface('Compta_Amort', 'dialogue')
+    .setWidth(720)
+    .setHeight(580);
+  SpreadsheetApp.getUi().showModalDialog(html, 'Importer un tableau d\'amortissement');
 }
 
 /**
