@@ -349,6 +349,7 @@ function construireSpreadsheetApp(onglets) {
 // ---------------------------------------------------------------------------
 
 const MOIS_FORMAT = {
+  'MM/yyyy': (d) => `${pad(d.getMonth() + 1)}/${d.getFullYear()}`,
   'dd/MM/yyyy': (d) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`,
   'yyyy-MM-dd': (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
   yyyyMMdd: (d) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`,

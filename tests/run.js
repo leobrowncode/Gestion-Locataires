@@ -2358,6 +2358,90 @@ test('suivi des loyers : une ligne historique complétée à la main est rattach
 });
 
 // ---------------------------------------------------------------------------
+// Import bancaire : crédits et mensualités de prêt
+// ---------------------------------------------------------------------------
+
+function envCompta() {
+  const env = harness.creerEnvironnement();
+  env.onglets.set('Comptabilité', new FakeSheet('Comptabilité', [
+    ['Date', 'Catégorie', 'Description', 'Montant', 'Chambre', 'Justificatif']
+  ]));
+  return env;
+}
+
+const RELEVE_SIGNE = [
+  'Date;Libellé;Montant',
+  '05/11/2026;PRLV EDF;-62,40',
+  '06/11/2026;VIR LOYER CHAMBRE 2;560,00',
+  '07/11/2026;ECHEANCE PRET IMMO LCL;-812,30',
+  '08/11/2026;REMBOURSEMENT AMAZON;24,99',
+  '10/11/2026;PRLV LCL FRAIS TENUE COMPTE;-3,00'
+].join('\n');
+
+test('import CSV : les crédits ne deviennent pas des charges', () => {
+  const env = envCompta();
+  const res = env.ctx.parseCSVBanque(RELEVE_SIGNE, { separator: ';', dateCol: 0, descCol: 1, montantCol: 2, startRow: 1 });
+
+  assertEgal(res.sens, 'signe', 'montant signé détecté');
+  assertEgal(res.creditCount, 2, 'loyer reçu et remboursement écartés');
+  assertEgal(res.rows.map((r) => r.description).join(' | '), 'PRLV EDF | PRLV LCL FRAIS TENUE COMPTE',
+             'seuls les débits restent');
+  assertEgal(res.rows[0].montant, 62.4, 'débit en valeur absolue');
+});
+
+test('import CSV : la mensualité de prêt n\'est jamais comptée en intérêts', () => {
+  const env = envCompta();
+  const res = env.ctx.parseCSVBanque(RELEVE_SIGNE, { separator: ';', dateCol: 0, descCol: 1, montantCol: 2, startRow: 1 });
+
+  assertEgal(res.pretCount, 1, 'mensualité écartée');
+  res.rows.forEach((r) => assert(r.categorie !== 'Intérêts d\'emprunt', r.description + ' pas en intérêts'));
+  assertEgal(env.ctx.autoCategorie('PRLV BOURSORAMA CB'), '', 'un nom de banque ne vaut pas intérêts');
+  Object.keys(env.ctx.MOTS_CLES_CATEGORIE).forEach((cat) =>
+    assert(cat !== 'Intérêts d\'emprunt', 'aucun mot-clé ne mène aux intérêts'));
+  assert(env.ctx.getCategoriesList().indexOf('Intérêts d\'emprunt') === -1, 'absente de l\'aperçu CSV');
+
+  assertLeve(() => env.ctx.importerLignesCSV([
+    { dateISO: '2026-11-07', description: 'ECHEANCE', montant: 812.3, categorie: 'Intérêts d\'emprunt' }
+  ]), 'tableau d\'amortissement', 'import refusé en intérêts');
+  assertEgal(env.onglets.get('Comptabilité').valeurs.length, 1, 'rien écrit');
+
+  const n = env.ctx.importerInteretsCredit([
+    { dateISO: '2026-11-05', description: 'Intérêts crédit — 11/2026', interets: 187.9 }
+  ]);
+  assertEgal(n, 1, 'le tableau d\'amortissement reste la source des intérêts');
+  assertEgal(env.onglets.get('Comptabilité').valeurs[1][1], 'Intérêts d\'emprunt', 'catégorie intérêts');
+});
+
+test('import CSV : colonne de débits positifs et sens forcé', () => {
+  const env = envCompta();
+  const releve = ['Date;Libellé;Débit', '05/11/2026;PRLV EDF;62,40', '07/11/2026;MENSUALITE PRET;812,30'].join('\n');
+  const mapping = { separator: ';', dateCol: 0, descCol: 1, montantCol: 2, startRow: 1 };
+
+  const auto = env.ctx.parseCSVBanque(releve, mapping);
+  assertEgal(auto.sens, 'debit', 'aucun négatif : colonne de débits');
+  assertEgal(auto.rows.length, 1, 'EDF gardé, mensualité écartée');
+
+  const force = env.ctx.parseCSVBanque(releve, Object.assign({ sens: 'signe' }, mapping));
+  assertEgal(force.rows.length, 0, 'sens signé forcé : montants positifs = crédits');
+  assertEgal(force.creditCount, 2, 'les deux montants positifs comptés comme crédits');
+});
+
+test('contrôle des intérêts : mensualité importée et doublon du mois signalés', () => {
+  const env = envCompta();
+  const data = [
+    ['Date', 'Catégorie', 'Description', 'Montant', 'Chambre', 'Justificatif'],
+    [new Date(2026, 0, 5), 'Intérêts d\'emprunt', 'Intérêts crédit — 01/2026', 187.9, '', ''],
+    [new Date(2026, 1, 5), 'Intérêts d\'emprunt', 'Intérêts crédit — 02/2026', 186.2, '', ''],
+    [new Date(2026, 1, 7), 'Intérêts d\'emprunt', 'ECHEANCE PRET IMMO LCL', 812.3, '', ''],
+    [new Date(2026, 1, 9), 'Électricité', 'PRLV EDF', 62.4, '', '']
+  ];
+  const res = env.ctx.interetsAVerifier(data);
+  assertEgal(res.map((l) => l.row).join(','), '3,4', 'février : tableau + mensualité');
+  assertContient(res[1].motif, 'hors tableau', 'mensualité hors tableau');
+  assertContient(res[0].motif, 'plusieurs lignes', 'doublon du mois');
+});
+
+// ---------------------------------------------------------------------------
 // Exécution
 // ---------------------------------------------------------------------------
 

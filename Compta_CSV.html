@@ -45,7 +45,7 @@
   <div class="champ aide">
     <label for="csvText">Relevé bancaire (CSV)
       <span class="info" tabindex="0" role="button" aria-label="Aide" aria-describedby="b-csv">i</span>
-      <span class="bulle" role="tooltip" id="b-csv">Export CSV de votre banque : collez son contenu ou choisissez le fichier. Vérifiez à l'étape 3 que seuls les débits sont cochés.</span>
+      <span class="bulle" role="tooltip" id="b-csv">Export CSV de votre banque : collez son contenu ou choisissez le fichier. Seuls les débits sont repris ; les crédits et les mensualités de prêt sont écartés (les intérêts viennent du tableau d'amortissement).</span>
     </label>
     <textarea id="csvText" spellcheck="false"></textarea>
   </div>
@@ -77,6 +77,12 @@
     <select id="descCol"></select>
     <label for="montantCol">Montant</label>
     <select id="montantCol"></select>
+    <label for="sens">Sens</label>
+    <select id="sens">
+      <option value="auto">Détection automatique</option>
+      <option value="signe">Montant signé (débits négatifs)</option>
+      <option value="debit">Colonne des débits (montants positifs)</option>
+    </select>
     <label for="startRow">Début</label>
     <select id="startRow">
       <option value="1">Ligne 2 (1 ligne d'en-tête)</option>
@@ -263,7 +269,8 @@
       dateCol:    document.getElementById('dateCol').value,
       descCol:    document.getElementById('descCol').value,
       montantCol: document.getElementById('montantCol').value,
-      startRow:   document.getElementById('startRow').value
+      startRow:   document.getElementById('startRow').value,
+      sens:       document.getElementById('sens').value
     };
 
     document.getElementById('btnNext').disabled = true;
@@ -276,9 +283,11 @@
         showStep(3);
         document.getElementById('btnNext').disabled = false;
         updateSelInfo();
-        showStep3Msg('', result.dupeCount > 0
-          ? result.dupeCount + ' doublon(s) détecté(s), décoché(s).'
-          : '');
+        var ecartees = [];
+        if (result.creditCount > 0) ecartees.push(result.creditCount + ' crédit(s) ignoré(s)');
+        if (result.pretCount > 0) ecartees.push(result.pretCount + ' mensualité(s) de prêt ignorée(s)');
+        if (result.dupeCount > 0) ecartees.push(result.dupeCount + ' doublon(s) décoché(s)');
+        showStep3Msg('', ecartees.join(' · '));
       })
       .withFailureHandler(function(e) {
         document.getElementById('footerInfo').textContent = '';

@@ -88,7 +88,7 @@ function simulateur() {
       return [['Échéance', 'Capital', 'Intérêts', 'Assurance'], ['05/01/2026', '512,10', '187,90', '12,00']];
     },
     parseCSVBanque: function() {
-      return { dupeCount: 1, rows: [
+      return { dupeCount: 1, creditCount: 2, pretCount: 1, sens: 'signe', rows: [
         { date: '05/11/2026', dateISO: '2026-11-05', description: 'PRLV EDF', montant: 62.4, categorie: 'Électricité', isDupe: false },
         { date: '12/11/2026', dateISO: '2026-11-12', description: 'LEROY MERLIN <b>test</b>', montant: 89.9, categorie: 'Travaux', isDupe: true }
       ] };

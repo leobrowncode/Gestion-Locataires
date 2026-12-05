@@ -64,7 +64,8 @@ var MENU_GESTION = [
     ['Ajouter une charge', 'menuAjouterCharge'],
     ['Importer un relevé bancaire (CSV)', 'menuImporterCSV'],
     ['Importer un tableau d\'amortissement', 'menuImporterAmortissement'],
-    ['Actualiser le bilan des charges', 'menuActualiserBilan']
+    ['Actualiser le bilan des charges', 'menuActualiserBilan'],
+    ['Vérifier les intérêts d\'emprunt', 'menuVerifierInterets']
   ] },
   '-',
   { sousMenu: 'Réglages', entrees: [

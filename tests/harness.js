@@ -18,7 +18,7 @@ const stubs = require('./stubs');
 const RACINE = path.join(__dirname, '..');
 
 /** Fichiers .gs chargés dans le contexte de test, dans cet ordre. */
-const FICHIERS_GS = ['Code.gs', 'WebApp.gs', 'Documenso.gs', 'Signature.gs'];
+const FICHIERS_GS = ['Code.gs', 'Code_Compta.gs', 'WebApp.gs', 'Documenso.gs', 'Signature.gs'];
 
 /** Tous les fichiers .gs du dépôt (contrôle de syntaxe). */
 const TOUS_LES_GS = ['Code.gs', 'Code_Compta.gs', 'WebApp.gs', 'Documenso.gs', 'Signature.gs'];

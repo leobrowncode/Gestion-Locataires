@@ -27,12 +27,14 @@ var CATEGORIES_CHARGES_LIST = [
   'Frais divers'
 ];
 
-// Mots-clés → catégorie (insensible à la casse, accents normalisés)
+var CATEGORIE_INTERETS = 'Intérêts d\'emprunt';
+
+// Mots-clés → catégorie (insensible à la casse, accents normalisés).
+// Aucune entrée pour les intérêts d'emprunt : seule la part intérêts est
+// déductible, et elle vient du tableau d'amortissement (importerInteretsCredit).
+// Un libellé bancaire ne distingue ni capital ni assurance, et un nom de banque
+// attrapait aussi les frais et virements de cette banque.
 var MOTS_CLES_CATEGORIE = {
-  'Intérêts d\'emprunt':  ['interets', 'interet credit', 'credit immo', 'pret immo',
-                            'caisse epargne', 'credit agricole', 'bnp paribas', 'lcl',
-                            'societe generale', 'banque postale', 'ing direct', 'boursorama',
-                            'remboursement pret', 'echeance pret', 'mensualite pret'],
   'Électricité':          ['edf', 'enedis', 'engie', 'direct energie', 'electricite', 'electricit',
                             'total energie'],
   'Eau':                  ['veolia', 'lyonnaise des eaux', 'saur', 'suez eau', 'sdea'],
@@ -54,6 +56,12 @@ var MOTS_CLES_CATEGORIE = {
   'Entretien / Réparations': ['reparation', 'entretien', 'depannage', 'serrurier',
                                'chauffagiste', 'vitrier'],
 };
+
+// Prélèvements de mensualité de prêt (capital + intérêts + assurance) : jamais
+// importés depuis un relevé, les intérêts viennent du tableau d'amortissement.
+var MOTS_CLES_MENSUALITE_PRET = ['echeance pret', 'ech pret', 'mensualite pret', 'remboursement pret',
+                                 'remb pret', 'echeance credit', 'mensualite credit', 'pret immo',
+                                 'credit immo', 'echeance emprunt', 'mensualite emprunt'];
 
 // En-têtes et largeurs de l'onglet Comptabilité
 var COMPTA_HEADERS    = ['Date', 'Catégorie', 'Description', 'Montant', 'Chambre', 'Justificatif'];
@@ -218,18 +226,30 @@ function receiveCharge(data) {
  */
 function autoCategorie(description) {
   if (!description) return '';
-  // Normaliser : minuscules + supprimer accents
-  var desc = description.toLowerCase()
-    .normalize('NFD').replace(/[̀-ͯ]/g, '');
+  var desc = normaliserLibelle(description);
   for (var cat in MOTS_CLES_CATEGORIE) {
     var keywords = MOTS_CLES_CATEGORIE[cat];
     for (var i = 0; i < keywords.length; i++) {
-      var kw = keywords[i].toLowerCase()
-        .normalize('NFD').replace(/[̀-ͯ]/g, '');
-      if (desc.indexOf(kw) !== -1) return cat;
+      if (desc.indexOf(normaliserLibelle(keywords[i])) !== -1) return cat;
     }
   }
   return '';
+}
+
+/** Minuscules, sans accents, espaces simples. */
+function normaliserLibelle(texte) {
+  return (texte || '').toString().toLowerCase()
+    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/\s+/g, ' ');
+}
+
+/** true si le libellé bancaire est un prélèvement de mensualité de prêt. */
+function estMensualitePret(description) {
+  var desc = normaliserLibelle(description);
+  for (var i = 0; i < MOTS_CLES_MENSUALITE_PRET.length; i++) {
+    if (desc.indexOf(MOTS_CLES_MENSUALITE_PRET[i]) !== -1) return true;
+  }
+  return false;
 }
 
 
@@ -267,12 +287,20 @@ function previewCSV(csvText, sep) {
 }
 
 /**
- * Parse le CSV et retourne les lignes avec auto-catégorisation + marquage doublons.
+ * Parse le CSV et retourne les DÉBITS avec auto-catégorisation + marquage doublons.
  * Appelé depuis Compta_CSV.html après configuration du mapping.
+ *
+ * Sens des montants (mapping.sens) :
+ *   - 'signe' : colonne signée, débits négatifs → les crédits (loyers reçus,
+ *     remboursements) sont écartés ;
+ *   - 'debit' : colonne « Débit » en montants positifs, tout est une dépense ;
+ *   - 'auto' (défaut) : 'signe' dès qu'un montant négatif apparaît, sinon 'debit'.
+ * Les mensualités de prêt sont écartées (cf. MOTS_CLES_MENSUALITE_PRET).
+ *
  * @param {string} csvText
- * @param {Object} mapping — { dateCol, descCol, montantCol, separator, startRow }
+ * @param {Object} mapping — { dateCol, descCol, montantCol, separator, startRow, sens }
  *   (indices 0-based)
- * @return {Object} { rows: [...], dupeCount: number }
+ * @return {Object} { rows, dupeCount, creditCount, pretCount, sens }
  *   rows: [{ date, dateISO, description, montant, categorie, isDupe }]
  */
 function parseCSVBanque(csvText, mapping) {
@@ -286,9 +314,7 @@ function parseCSVBanque(csvText, mapping) {
   var sheet    = getOrCreateComptaSheet();
   var existing = getExistingCharges(sheet);
 
-  var rows = [];
-  var dupeCount = 0;
-
+  var lues = [];
   for (var i = startRow; i < lines.length; i++) {
     var line = lines[i].trim();
     if (!line) continue;
@@ -304,35 +330,53 @@ function parseCSVBanque(csvText, mapping) {
     var dateObj = parseFlexDate(rawDate);
     if (!dateObj) continue;
 
-    // Montant : négatif (débit) → valeur absolue
     var montant = parseFloat(rawMont.replace(',', '.'));
     if (isNaN(montant) || montant === 0) continue;
-    montant = Math.abs(montant);
+    lues.push({ dateObj: dateObj, description: rawDesc, montant: montant });
+  }
 
-    var categorie = autoCategorie(rawDesc);
-    var isDupe    = isDuplicate(existing, dateObj, montant, rawDesc);
+  var sens = mapping.sens === 'signe' || mapping.sens === 'debit' ? mapping.sens
+           : lues.some(function(l) { return l.montant < 0; }) ? 'signe' : 'debit';
+
+  var rows = [];
+  var dupeCount = 0, creditCount = 0, pretCount = 0;
+  for (var j = 0; j < lues.length; j++) {
+    var l = lues[j];
+    if (sens === 'signe' && l.montant > 0) { creditCount++; continue; }
+    if (estMensualitePret(l.description)) { pretCount++; continue; }
+    var debit = Math.abs(l.montant);
+
+    var isDupe = isDuplicate(existing, l.dateObj, debit, l.description);
     if (isDupe) dupeCount++;
 
     rows.push({
-      date:        Utilities.formatDate(dateObj, Session.getScriptTimeZone(), 'dd/MM/yyyy'),
-      dateISO:     Utilities.formatDate(dateObj, Session.getScriptTimeZone(), 'yyyy-MM-dd'),
-      description: rawDesc,
-      montant:     montant,
-      categorie:   categorie,
+      date:        Utilities.formatDate(l.dateObj, Session.getScriptTimeZone(), 'dd/MM/yyyy'),
+      dateISO:     Utilities.formatDate(l.dateObj, Session.getScriptTimeZone(), 'yyyy-MM-dd'),
+      description: l.description,
+      montant:     debit,
+      categorie:   autoCategorie(l.description),
       isDupe:      isDupe
     });
   }
 
-  return { rows: rows, dupeCount: dupeCount };
+  return { rows: rows, dupeCount: dupeCount, creditCount: creditCount, pretCount: pretCount, sens: sens };
 }
 
 /**
  * Importe dans l'onglet Comptabilité les lignes validées par l'utilisateur.
  * Appelé depuis Compta_CSV.html après confirmation de l'aperçu.
+ * La catégorie « Intérêts d'emprunt » est refusée : elle ne s'alimente que
+ * depuis le tableau d'amortissement (pas de double comptage).
  * @param {Object[]} rows — [{ dateISO, description, montant, categorie, chambre }]
  * @return {number} Nombre de lignes importées.
  */
 function importerLignesCSV(rows) {
+  var interets = rows.filter(function(r) { return r.categorie === CATEGORIE_INTERETS; }).length;
+  if (interets) {
+    throw new Error(interets + ' ligne(s) en « ' + CATEGORIE_INTERETS + ' » : cette catégorie ne ' +
+                    's\'importe que depuis le tableau d\'amortissement (Comptabilité ▸ Importer un ' +
+                    'tableau d\'amortissement). Changez leur catégorie ou décochez-les.');
+  }
   var sheet = getOrCreateComptaSheet();
   var imported = 0;
   for (var i = 0; i < rows.length; i++) {
@@ -356,11 +400,12 @@ function importerLignesCSV(rows) {
 }
 
 /**
- * Retourne les catégories disponibles (pour le select dans l'aperçu CSV).
+ * Catégories proposées dans l'aperçu CSV : toutes sauf les intérêts d'emprunt,
+ * réservés au tableau d'amortissement.
  * @return {string[]}
  */
 function getCategoriesList() {
-  return CATEGORIES_CHARGES_LIST;
+  return CATEGORIES_CHARGES_LIST.filter(function(c) { return c !== CATEGORIE_INTERETS; });
 }
 
 
@@ -740,7 +785,7 @@ function importerInteretsCredit(rows) {
     if (isNaN(montant) || montant <= 0) continue;
     sheet.appendRow([
       dateObj,
-      'Intérêts d\'emprunt',
+      CATEGORIE_INTERETS,
       r.description,
       montant,
       '',   // chambre vide — charge globale du bien
@@ -749,4 +794,68 @@ function importerInteretsCredit(rows) {
     imported++;
   }
   return imported;
+}
+
+
+// ---------------------------------------------------------------------------
+// CONTRÔLE : INTÉRÊTS D'EMPRUNT DÉJÀ SAISIS
+// ---------------------------------------------------------------------------
+
+/**
+ * Lignes « Intérêts d'emprunt » à vérifier dans les valeurs de l'onglet
+ * Comptabilité : celles qui ne viennent pas du tableau d'amortissement
+ * (libellé terminé par MM/AAAA, cf. parseAmortissementCSV) et celles qui
+ * partagent leur mois avec une autre ligne d'intérêts. Les anciens imports
+ * CSV classaient la mensualité entière en intérêts, en plus du tableau.
+ * @param {Array[]} data — getDataRange().getValues(), en-tête compris.
+ * @return {Array<{row:number, date:Date, description:string, montant:number, motif:string}>}
+ */
+function interetsAVerifier(data) {
+  var lignes = [];
+  var parMois = {};
+  for (var i = 1; i < data.length; i++) {
+    if (data[i][1] !== CATEGORIE_INTERETS) continue;
+    var date = data[i][0] instanceof Date ? data[i][0] : parseFlexDate((data[i][0] || '').toString());
+    var cle = date ? date.getFullYear() + '-' + date.getMonth() : '?';
+    var l = { row: i + 1, date: date, description: (data[i][2] || '').toString(),
+              montant: parseFloat(data[i][3]) || 0, cle: cle };
+    lignes.push(l);
+    parMois[cle] = (parMois[cle] || 0) + 1;
+  }
+  return lignes.filter(function(l) {
+    var motifs = [];
+    if (!/\d{2}\/\d{4}\s*$/.test(l.description)) motifs.push('hors tableau d\'amortissement');
+    if (parMois[l.cle] > 1) motifs.push('plusieurs lignes ce mois-ci');
+    l.motif = motifs.join(', ');
+    delete l.cle;
+    return motifs.length > 0;
+  });
+}
+
+/**
+ * Menu : liste les lignes d'intérêts d'emprunt à vérifier. Ne modifie rien.
+ */
+function menuVerifierInterets() {
+  var ui = SpreadsheetApp.getUi();
+  try {
+    var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Comptabilité');
+    var suspectes = sheet ? interetsAVerifier(sheet.getDataRange().getValues()) : [];
+    if (!suspectes.length) {
+      ui.alert('Intérêts d\'emprunt', 'Aucune ligne à vérifier : les intérêts viennent tous du ' +
+               'tableau d\'amortissement, une ligne par mois.', ui.ButtonSet.OK);
+      return;
+    }
+    var tz = Session.getScriptTimeZone();
+    var detail = suspectes.slice(0, 20).map(function(l) {
+      return 'Ligne ' + l.row + ' · ' + (l.date ? Utilities.formatDate(l.date, tz, 'dd/MM/yyyy') : '?') +
+             ' · ' + formatEuro(l.montant) + ' · ' + l.description + ' (' + l.motif + ')';
+    }).join('\n');
+    ui.alert('Intérêts d\'emprunt à vérifier (' + suspectes.length + ')',
+      'Seule la part intérêts du tableau d\'amortissement est déductible. Une mensualité de prêt ' +
+      'importée depuis un relevé compte aussi le capital et l\'assurance.\n\n' + detail +
+      (suspectes.length > 20 ? '\n…' : '') +
+      '\n\nSupprimez ou recatégorisez ces lignes dans l\'onglet Comptabilité.', ui.ButtonSet.OK);
+  } catch (e) {
+    ui.alert('Erreur', e.message, ui.ButtonSet.OK);
+  }
 }
