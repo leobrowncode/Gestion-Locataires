@@ -28,38 +28,32 @@ L'objectif est d'automatiser le cycle de vie d'un locataire :
 | `Documenso.gs` | Client HTTP de l'API Documenso V2 (`DocumensoClient`) — transport uniquement, aucune logique métier |
 | `Signature.gs` | Signature électronique : campagnes, marqueurs internes → placeholders, copies techniques, idempotence, onglet `SignatureRequests`, suivi, archivage Drive, menus + wrappers `web*` du module |
 | `WebApp.gs` | Back-end de la web app mobile : `doGet`, lecture par ligne (`getTenantByRow`), wrappers `web*` sans `SpreadsheetApp.getUi()` |
-| `Mobile.html` | Interface mobile (PWA) servie par `doGet` — cf. §5.5ter |
+| `Mobile.html` | Interface mobile (PWA) servie par `doGet`, réutilisée comme panneau latéral du Sheet (`menuOuvrirPanneau`) — cf. §5.5ter |
+| `Styles.html` | Design system commun (IBM Plex Sans/Mono, jetons de couleur, boutons, champs, info-bulles « i » des dialogues Compta). Inclus par toutes les pages via `<?!= include('Styles') ?>` ; la web app y ajoute ses propres styles (cartes, onglets, feuilles du bas) |
 | `Compta_Form.html` | Boîte de dialogue « Ajouter une charge » (`menuAjouterCharge`) |
 | `Compta_CSV.html` | Boîte de dialogue d'import d'un relevé CSV bancaire (`menuImporterCSV`) |
 | `Compta_Amort.html` | Boîte de dialogue d'import d'un tableau d'amortissement (`menuImporterAmortissement`) |
 
-### 2.2 Menu personnalisé `🏠 Gestion Locataire` (créé par `onOpen`)
+### 2.2 Menu personnalisé `Gestion Locataire` (créé par `onOpen`)
 
-- 📄 Générer le bail
-- 📄 Générer l'état des lieux
-- 📄 Générer bail + EDL
+Arbre déclaré dans `MENU_GESTION` (Code.gs) et construit par `construireMenu`. Les noms des
+fonctions appelées n'ont pas changé ; seuls les libellés et le rangement ont bougé. Un test
+(`npm test`) vérifie que chaque entrée pointe vers une fonction existante.
+
+- Panneau locataire (`menuOuvrirPanneau`, web app en panneau latéral)
 - ─────
-- 📧 Demander les pièces justificatives
-- 📧 Envoyer le dossier de location
+- **Quittances et loyers** ▸ Quittance de la ligne active · Quittances des lignes sélectionnées
+- **Locataires et rotations** ▸ Demander les pièces justificatives · Envoyer le dossier de location ·
+  Envoyer l'attestation d'assurance · ───── · Répondre au préavis · Envoyer le lien de l'EDL à l'ami
+- **Documents bail et EDL** ▸ Générer bail + EDL · Générer le bail · Générer l'état des lieux ·
+  ───── · Envoyer en signature · Actualiser les statuts de signature · Annuler une demande de signature
+- **Comptabilité** ▸ Ajouter une charge · Importer un relevé bancaire (CSV) · Importer un tableau
+  d'amortissement · Actualiser le bilan des charges · Vérifier les intérêts d'emprunt
+  (`menuVerifierInterets`)
 - ─────
-- 🧾 Générer la quittance + brouillon email
-- 🧾🧾 Quittances groupées (lignes sélectionnées)
-- ─────
-- 🛡️ Envoyer attestation d'assurance
-- ─────
-- ✍️ Envoyer en signature (Documenso)
-- 🔄 Actualiser les statuts de signature
-- 🚫 Annuler une demande de signature
-- ─────
-- 📩 Répondre au préavis (consignes ménage)
-- 📧 Envoyer le lien de l'EDL à l'ami
-- 🗂️ Archiver les dossiers inactifs (→ OLD)
-- 🔧 Réparer le suivi des loyers
-- ─────
-- ➕ Ajouter une charge
-- 📊 Importer relevé CSV banque
-- 🏦 Importer tableau d'amortissement
-- 📈 Actualiser le bilan charges
+- **Réglages** (actions rares) ▸ Archiver les dossiers inactifs · Réparer le suivi des loyers ·
+  Migrer les données (loyers, liens de signature) (`menuMigrerDonnees`) · Installer les
+  déclencheurs automatiques (`menuInstallerDeclencheurs`)
 
 ### 2.3 Dossiers Google Drive (référencés via IDs en Config)
 
@@ -269,14 +263,36 @@ Attestation annuelle confirmant que le locataire a réglé sa quote-part d'assur
 - `{{Date_Generation}}` et `{{Assurance}}` : injectées par `generateAttestationAssurance` (date du jour, montant formaté).
 - `{{Année_en_cours}}`, `{{Assurance_Periode}}` (`Date_Début au Date_Fin`), `{{Assurance_Date_Paiement}}` (= `Date_Début`) : injectées par `createAttestationAssuranceDraft` dans **l'email seulement**, pas dans le Docx.
 
-### 3.5 Onglet `Suivi Loyers` (créé automatiquement)
+### 3.5 Onglets `Journal Loyers` et `Suivi Loyers` (créés automatiquement)
 
-Créé par `addSuiviLoyer()` à la première quittance. Structure :
+**`Journal Loyers`** est la source de vérité des loyers quittancés : **une ligne par quittance**
+(mois, chambre, locataire). Colonnes (`JOURNAL_LOYERS_HEADERS`) :
+
+| Mois | Chambre | Locataire | dossierId | Montant | Source | Enregistré le |
+|---|---|---|---|---|---|---|
+
+- `addSuiviLoyer()` y écrit chaque quittance : même mois + même dossier (`signatureMemeDossier`)
+  → la ligne est mise à jour (renvoi) ; autre locataire de la même chambre → nouvelle ligne.
+- `Source` = `QUITTANCE` (écrite par une quittance) ou `HISTORIQUE` (copiée de l'ancien suivi).
+- « Quittance déjà envoyée » se lit **par locataire** : `quittancesEnregistreesPourMois` +
+  `quittanceEnregistreePourLocataire` (par `dossierId`, sinon par nom ; une ligne historique sans
+  locataire compte pour tous les occupants de la chambre, par prudence).
+
+**`Suivi Loyers`** reste la vue mensuelle :
 
 | Mois | Chambre 1 | Chambre 2 | Chambre 3 | Total |
 |---|---|---|---|---|
 
+Chaque cellule touchée par une quittance est recalculée comme la **somme** des lignes du journal
+pour ce mois et cette chambre (rotation dans le mois = deux loyers additionnés, plus d'écrasement).
 `Total` est une formule `=B+C+D`. Format euros sur les colonnes B-E.
+
+**Migration** (`migrerSuiviLoyers`, idempotente) : à la création du journal (première quittance
+après mise à jour, ou menu Réglages ▸ Migrer les données), l'historique de `Suivi Loyers` est
+copié avec la source `HISTORIQUE`. Un montant n'est rattaché à un locataire que si la chambre
+n'avait qu'un occupant ce mois-là (`occupantUniqueDuMois`, d'après `Date_Début` / `Date_Fin`) ;
+sinon la colonne `Locataire` reste vide, à compléter à la main. `Suivi Loyers` n'est jamais
+modifié par la migration ; relancer n'importe rien de nouveau.
 
 ### 3.6 Onglet `Comptabilité` (créé via `getOrCreateComptaSheet()` / `initComptaSheet()`)
 
@@ -307,6 +323,16 @@ rangé dans `LOCATAIRES/_Justificatifs/<année>/<MM>/` (`getOrCreateJustifFolder
   (dictionnaire `MOTS_CLES_CATEGORIE` : `edf`/`engie` → Électricité, `leroy merlin` → Travaux, etc.),
   puis `importerLignesCSV` écrit dans `Comptabilité`. Dédoublonnage par date + montant + description
   (`getExistingCharges` / `isDuplicate`).
+  - **Sens des montants** (`mapping.sens`) : `signe` (débits négatifs → les **crédits**, loyers
+    reçus compris, sont ignorés), `debit` (colonne des débits, montants positifs), ou `auto`
+    (`signe` dès qu'un montant négatif apparaît). Retour : `{rows, dupeCount, creditCount,
+    pretCount, sens}`.
+  - **Mensualités de prêt** (`estMensualitePret`, `MOTS_CLES_MENSUALITE_PRET`) : écartées. La
+    mensualité contient du capital ; seuls les intérêts du tableau d'amortissement sont déductibles.
+  - **`Intérêts d'emprunt` (`CATEGORIE_INTERETS`) est réservée au tableau d'amortissement** :
+    aucun mot-clé n'y mène, `getCategoriesList` ne la propose pas, `importerLignesCSV` la refuse.
+  - `menuVerifierInterets` / `interetsAVerifier` : liste (sans rien modifier) les lignes d'intérêts
+    hors tableau d'amortissement (description sans `MM/AAAA` final) et les mois en double.
 - **Import tableau d'amortissement** (`menuImporterAmortissement` → `Compta_Amort.html`) :
   `parseAmortissementCSV` puis `importerInteretsCredit` n'importe **que la part intérêts** de chaque
   échéance, en catégorie `Intérêts d'emprunt` (le capital remboursé n'est pas une charge déductible).
@@ -333,7 +359,7 @@ Une ligne par **campagne** de signature. Colonnes (`SIGNATURE_HEADERS`) :
 | `bailleurRecipientId` / `locataireRecipientId` | Identifiants Documenso des destinataires |
 | `bailleurEmail` / `locataireEmail` | Adresses au moment de l'envoi |
 | `status` | Cf. statuts ci-dessous |
-| `bailleurSigningUrl` | Lien « Signer maintenant » du bailleur |
+| `bailleurSigningUrl` | **Toujours vide** : colonne gardée pour ne pas décaler les suivantes. Le lien du bailleur (porteur d'un jeton) n'est jamais stocké ; il est relu chez Documenso à chaque clic (`webGetSigningUrlBailleur`). `purgerLiensSignatureStockes` efface les valeurs écrites par d'anciennes versions |
 | `bailleurSignedAt` / `locataireSignedAt` / `completedAt` | Horodatages |
 | `signedPdfFileIds` | PDF signés archivés, par document (`BAIL=… ; EDL=…`) |
 | `auditMetadataFileId` | Certificat de signature / journal d'audit |
@@ -448,47 +474,93 @@ Deux chemins partagent le même builder `buildQuittanceEmail` (objet + corps HTM
 - Si premier loyer : recalcule HC/Charges/CC pour que le récap dans l'email corresponde au PDF.
 
 ### 5.5bis Quittance 1 clic — envoi direct (web app)
-- `webEnvoyerQuittanceDirecte(row)` : génère la quittance du **mois en cours**, met à jour `Suivi Loyers`, puis **envoie directement** l'email via `sendQuittanceEmail` (aucun brouillon).
+- `webEnvoyerQuittanceDirecte(row)` : génère la quittance du **mois cible**, l'enregistre (`Journal Loyers` + `Suivi Loyers`), puis **envoie directement** l'email via `sendQuittanceEmail` (aucun brouillon).
+- Anti-doublon : refusé sans `force` si la quittance du mois cible est déjà enregistrée **pour ce locataire** (`webQuittanceDejaEnvoyee(tenant)`) ; un autre locataire de la même chambre n'est pas bloqué.
 - Garde-fou : refusé si colocataire inactif (`isTenantParti`) ou sans email.
-- Côté UI : la section « Quittance 1 clic — colocataires actifs » liste un bouton par coloc actif ; clic → pop-up `confirm()` (« Envoi immédiat — PAS de brouillon ») → envoi immédiat seulement si OK.
+- Verrou : `webEnvoyerQuittanceDirecte(row, force)` prend `LockService.getScriptLock()` (30 s) puis délègue à `envoyerQuittanceDirecteSousVerrou`. Deux clics rapprochés (téléphone + panneau) ne peuvent plus envoyer deux emails ni écrire deux fois le suivi.
+- Côté UI : la section « Quittances » liste un bouton « Envoyer » par coloc actif ; clic → pop-up `confirm()` (« Envoi immédiat, PAS de brouillon ») → envoi immédiat seulement si OK.
 - La case `Actif` (colonne A) se gère **manuellement dans le Sheet**. La fonction backend `webSetActif(row, actif)` existe toujours (non câblée à l'UI) si besoin futur.
 
 ### 5.5ter Structure de la web app mobile (`Mobile.html`)
 
-Quatre cartes, ordonnées par fréquence d'usage. **Chaque action porte son propre sélecteur** — il n'y a plus de sélecteur global en tête de page.
+Une même page sert deux contextes, passés par le modèle HtmlService (`pageInterface(fichier, contexte)`,
+variable `contexte` lue dans `body[data-contexte]`) :
 
-1. **Quittance 1 clic — colocataires actifs** : hint du mois cible (`webGetMeta` → `getMoisQuittanceCible`) + un bouton par coloc actif (`renderActifs`). Ambre = envoi direct ; gris `done` = quittance du mois cible déjà enregistrée (renvoi possible sur confirmation, `force = true`).
-2. **Quittance — autre mois** (rattrapage) : sélecteur `#q-tenant` (**actifs uniquement**, aligné sur le garde-fou `isTenantParti` de `webGenererQuittance`) + badges `Email` / `Quittance <mois cible>` + `#mois` / `#annee` → `genQuittanceMoisChoisi()` → PDF + **brouillon** Gmail.
-3. **Nouveau locataire** : bloc « avant la ligne dans le Sheet » (email libre → `webDemandePiecesLibre`), puis sélecteur `#tenant-onboard` (tous locataires) + badges et 4 étapes numérotées — 1 pièces, 2 bail + EDL, 3 dossier, 4 **attestation d'assurance** (`webEnvoyerAttestationAssurance`) — suivies de la ligne de régénération Bail / EDL.
+- `webapp` : servie par `doGet`, sur mobile ;
+- `panneau` : panneau latéral du Sheet (`menuOuvrirPanneau`), mise en page compacte, bouton
+  « Ligne active » qui se cale sur la ligne sélectionnée de l'onglet `Locataires` (`webGetLigneActive`).
 
-4. **Signature électronique** : sélecteur `#sig-tenant` (tous locataires) + badges
-   `Bail généré` / `EDL généré` / `Email`, puis **trois lignes d'état** (`webGetSignatureEtat` →
-   `etatSignatureLocataire`) — Bail, État des lieux d'entrée, État des lieux de sortie. Chaque ligne
-   affiche sa pastille de statut, les dates de signature, l'enveloppe, et un **bouton principal
-   adapté à l'état** : « Envoyer en signature » → « Signer maintenant » (ouvre l'URL Documenso du
-   bailleur) → « En attente du locataire — Actualiser » → « Télécharger le document signé » ;
-   « Reprendre la campagne » en cas d'erreur, plus « Annuler » tant que la campagne n'est pas
-   terminale. Une action « Envoyer bail + EDL d'entrée » couvre la campagne à deux documents. Une
-   case **Mode test (DRY_RUN)**, et « 🔄 Actualiser les statuts » (limité au locataire sélectionné).
-   Tout clic d'envoi passe d'abord par `webPreparerSignature` (sans effet de bord), qui affiche le
-   récapitulatif — logement, locataire et son email, bailleur et son email, documents, type d'état
-   des lieux, ordre des signatures, emplacement Drive prévu, demande existante — et n'active le
-   bouton de confirmation qu'ensuite (`SIG_PRET`).
-   ⚠️ `setLoading(false)` réactive **tous** les boutons : `syncSignatureUI()` réapplique l'état réel
-   du bouton de confirmation après chaque action, et `sigConfirmer()` re-vérifie `SIG_PRET` côté
-   client (le serveur re-fait de toute façon `preflightSignature`).
+Mobile d'abord (une main, boutons de 52 px minimum, cartes aérées). **Aucun texte explicatif
+visible par défaut** : chaque explication est une entrée du dictionnaire `AIDES`, ouverte par un
+bouton (i) `data-aide="<clé>"` dans une feuille du bas (`#feuille-aide`), fermée par OK, Échap ou
+le voile. Un test vérifie que chaque `data-aide` pointe vers une clé de `AIDES` et qu'aucune
+`.bulle` ne subsiste dans la page. Les surcharges propres à la web app (jetons de couleur, cartes,
+onglets, feuilles) vivent dans le `<style>` de `Mobile.html` ; `Styles.html` reste partagé avec
+les dialogues Compta.
 
-Supprimé de l'UI : l'ancien sélecteur global « Colocataire actif », la carte fourre-tout « Autres », et le bouton « Réparer le suivi des loyers » (le suivi ne se consulte pas dans la web app → action réservée au menu Sheet `menuReparerSuiviLoyers` ; le wrapper `webReparerSuiviLoyers` reste disponible).
+Quatre écrans (`afficher(ecran, row)`, `naviguer`, `retour`). En web app, `naviguer` empile l'écran
+dans `google.script.history` : le bouton retour du téléphone revient à l'accueil. Hors web app
+(panneau, aperçu), l'historique est désactivé.
+
+1. **Accueil** : d'abord **Quittances** : pilule du mois cible (`webGetMeta` →
+   `getMoisQuittanceCible`), barre de progression envoyées/actifs, puis une carte par coloc actif
+   (`renderQuittances`) : pastille de chambre, nom, statut « Envoyée » / « À envoyer », et un bouton
+   pleine largeur « Envoyer la quittance » (envoi direct, `confirm()` puis
+   `webEnvoyerQuittanceDirecte(row, false)`), « Renvoyer » (`force = true`) ou « Email manquant »
+   (désactivé). L'en-tête de la carte ouvre le dossier. Dessous, **Dossiers** (`renderDossiers`) :
+   locataires éligibles à la signature, anciens locataires repliés ; puis deux tuiles « Autre mois »
+   et « Nouveau candidat ».
+2. **Dossier** (écran dédié) : carte d'identité (chambre, nom, puces Actif / Bail / EDL / Email,
+   date de sortie), puis trois vues commutées par des **onglets fixés en bas** (`choisirOnglet`) :
+   - **Entrée** : 1 pièces (`webDemandePieces`), 2 bail + EDL, 3 dossier, 4 attestation d'assurance
+     (`webEnvoyerAttestationAssurance`), puis carte « Régénérer » (Bail / EDL), visible dès qu'un
+     des deux existe.
+   - **Signature** (onglet masqué si `eligibleSignature` est faux) : alertes seulement si utiles
+     (token absent, suivi horaire absent, mode test forcé), une carte par document
+     (`webGetSignatureEtat` → `etatSignatureLocataire`) avec statut, dates de signature et un
+     **bouton principal adapté à l'état** (Envoyer en signature, Signer maintenant, Actualiser,
+     Document signé, Reprendre la campagne) + « Annuler » tant que la campagne n'est pas terminale ;
+     carte « Bail + EDL d'entrée, une enveloppe » seulement si les deux sont à envoyer ;
+     interrupteur **Mode test** ; « Actualiser les statuts » (limité au locataire). Tout envoi passe
+     d'abord par `webPreparerSignature` (sans effet de bord) : le récapitulatif (logement, locataire
+     et email, bailleur et email, documents, type d'EDL, ordre, emplacement Drive, demande
+     existante) s'ouvre dans une feuille du bas (`#feuille-recap`) dont le bouton « Confirmer
+     l'envoi » n'est actif qu'ensuite (`SIG_PRET`). Fermer la feuille annule la préparation.
+   - **Sortie** : 1 réponse au préavis (`webRepondrePreavis`), 2 lien de l'EDL à l'ami
+     (`webEnvoyerEDLAmi`), 3 raccourci vers l'onglet Signature (EDL de sortie).
+
+   L'onglet ouvert d'office suit l'avancement (`phaseDe`) : `Date_Fin` renseignée → Sortie ; bail
+   ou EDL manquant → Entrée ; sinon Signature. Un choix manuel est respecté jusqu'au prochain
+   changement de dossier (`ONGLET_AUTO`). Le dossier ouvert est mémorisé par ligne **et** par nom :
+   après un tri de l'onglet `Locataires`, `recalerDossier` le retrouve par son nom, ou revient à
+   l'accueil s'il est ambigu.
+3. **Autre mois** (rattrapage) : sélecteur `#q-tenant` (**actifs uniquement**, aligné sur
+   `isTenantParti`), puces Email / Quittance du mois cible, `#mois` / `#annee` →
+   `genQuittanceMoisChoisi()` → PDF + **brouillon** Gmail.
+4. **Nouveau candidat** : email, nom et chambre facultatifs → `demandePiecesLibre()` →
+   `webDemandePiecesLibre`.
+
+Dans le panneau latéral, un bouton (icône liste) ouvre directement le dossier de la ligne active.
+
+⚠️ `setLoading(false)` réactive **tous** les boutons : `syncSignatureUI()` réapplique l'état réel du
+bouton de confirmation après chaque action, et `sigConfirmer()` re-vérifie `SIG_PRET` côté client
+(le serveur re-fait de toute façon `preflightSignature`).
+
+Hors UI : `webSetActif` et `webReparerSuiviLoyers` restent disponibles côté serveur (action de
+réparation réservée au menu Réglages).
+
+Aperçu hors ligne : `npm run apercu` écrit `apercu/*.html` (balises de modèle résolues,
+`google.script.run` simulé avec des données fictives).
 
 ### 5.6 Demande de pièces (`createDemandePiecesDraft`)
 - Brouillon Gmail, **sans pièce jointe**.
 
 ### 5.6bis Fin de location
 - **Saisie** : à réception du préavis, renseigner `Date_Fin` → la formule `Dernier_Loyer` se calcule.
-- **`menuRepondrePreavis`** : brouillon Gmail au locataire (template `REPONSE_PREAVIS`). Pré-requis : `EMAIL` + `Date_Fin` renseignés. Avertit si `Dernier_Loyer` vide.
-- **`menuEnvoyerEDLAmi`** / `createEDLAmiDraft` : brouillon Gmail à `EMAIL_AMI_EDL` (Config) contenant le **lien du Google Doc** de l'EDL, sans pièce jointe. L'ami complète directement ce Doc (constats, relevés de sortie) ; le bailleur le lui partage **à la main** (aucun partage Drive par le code). L'ID vient de `ID_DOC_EDL` (via `findEDLDocId`, fallback recherche par nom). ⚠️ Ne jamais régénérer l'EDL en fin de bail : la régénération recopie le modèle et efface les constats de l'ami.
+- **`menuRepondrePreavis`** / `webRepondrePreavis` (via `createReponsePreavisDraft`) : brouillon Gmail au locataire (template `REPONSE_PREAVIS`). Pré-requis : `EMAIL` + `Date_Fin` renseignés. Avertit si `Dernier_Loyer` vide.
+- **`menuEnvoyerEDLAmi`** / `webEnvoyerEDLAmi` / `createEDLAmiDraft` : brouillon Gmail à `EMAIL_AMI_EDL` (Config) contenant le **lien du Google Doc** de l'EDL, sans pièce jointe. L'ami complète directement ce Doc (constats, relevés de sortie) ; le bailleur le lui partage **à la main** (aucun partage Drive par le code). L'ID vient de `ID_DOC_EDL` (via `findEDLDocId`, fallback recherche par nom). ⚠️ Ne jamais régénérer l'EDL en fin de bail : la régénération recopie le modèle et efface les constats de l'ami.
 - **Quittance de sortie** : détection automatique (cf. 5.3). ⚠️ Générer la dernière quittance **avant** de décocher `Actif` (inactif = quittance bloquée).
-- **Archivage Drive** : `archiverDossiersInactifs()` déplace les dossiers `LOCATAIRES/<Nom>` des colocataires inactifs (`isTenantParti`) vers `LOCATAIRES/OLD` (créé automatiquement, idempotent). Déclenché par trigger mensuel (`triggerArchivageMensuel`, le 1er vers 6h, installé une fois via `installerTriggerArchivage`) ou via le menu. `getOrCreateTenantFolder` cherche aussi dans `OLD` pour ne pas recréer de dossier vide après archivage.
+- **Archivage Drive** : `archiverDossiersInactifs()` déplace les dossiers `LOCATAIRES/<Nom>` des colocataires inactifs (`isTenantParti`) vers `LOCATAIRES/OLD` (créé automatiquement, idempotent). Déclenché par trigger mensuel (`triggerArchivageMensuel`, le 1er vers 6h, installé une fois via `installerTriggerArchivage` ou le menu Réglages ▸ Installer les déclencheurs automatiques) ou via le menu. `getOrCreateTenantFolder` cherche aussi dans `OLD` pour ne pas recréer de dossier vide après archivage.
 
 ### 5.7 Garde-fous
 - Quittance interdite si le colocataire est inactif (`isTenantParti` : case `Actif` décochée, ou ancien texte « Parti »).
@@ -641,7 +713,12 @@ Une campagne `CANCELLED` ou `REJECTED` ne protège rien : elle ne bloque pas la 
 | `getEmailTemplate(name)` | Lit `{objet, corps}` depuis l'onglet Templates |
 | `replaceEmailPlaceholders(text, tenant, config, chambre)` | Remplace les `{{var}}` dans un email |
 | `getFolderAttachments(folderId)` | Liste les blobs d'un dossier Drive (pour PJ) |
-| `addSuiviLoyer(tenant, chambre, moisNom, montant)` | Met à jour l'onglet Suivi Loyers |
+| `addSuiviLoyer(tenant, chambre, moisNom, montant)` | Enregistre la quittance dans `Journal Loyers` (une ligne par locataire) et recalcule la cellule de `Suivi Loyers` |
+| `quittancesEnregistreesPourMois(mois)` / `quittanceEnregistreePourLocataire(entrees, tenant)` | « Quittance déjà envoyée » par locataire (journal, ou ancien suivi en lecture seule) |
+| `migrerSuiviLoyers()` / `importerHistoriqueSuiviLoyers(journal)` | Migration idempotente de l'ancien suivi vers le journal |
+| `migrerDonnees()` / `menuMigrerDonnees()` | Lance les migrations : loyers + purge des liens de signature |
+| `parseCSVBanque(csv, mapping)` / `estMensualitePret(desc)` | Import bancaire : débits seulement, mensualités de prêt écartées |
+| `interetsAVerifier(data)` / `menuVerifierInterets()` | Contrôle des intérêts d'emprunt saisis hors tableau d'amortissement |
 | `MOIS_FR` | Tableau des noms de mois en français |
 | `CATEGORIES_CHARGES_LIST` | Liste des catégories comptables (Code_Compta.gs) |
 | `getStatutColName(sheet)` | Résout le nom de la colonne A (`Actif`, sinon `STATUT`) |
@@ -660,6 +737,13 @@ Une campagne `CANCELLED` ou `REJECTED` ne protège rien : elle ne bloque pas la 
 | `triggerArchivageMensuel()` / `installerTriggerArchivage()` | Trigger mensuel d'archivage (le 1er vers 6h) |
 | `webEnvoyerQuittanceDirecte(row)` | Quittance mois courant + suivi + envoi direct (bouton 1 clic) |
 | `statutValueIsActif(v)` | (WebApp) booléen actif depuis la valeur brute colonne A |
+| `MENU_GESTION` / `construireMenu(ui, menu, entrees)` | Arbre déclaratif du menu `Gestion Locataire` et sa construction (sous-menus, séparateurs) |
+| `pageInterface(fichier, contexte)` / `include(fichier)` | Page HTML évaluée comme modèle (contexte `webapp` / `panneau` / `dialogue`) ; inclusion de `Styles.html` |
+| `menuOuvrirPanneau()` / `webGetLigneActive()` | Panneau latéral (web app compacte) et ligne active de l'onglet `Locataires` (0 sinon) |
+| `menuInstallerDeclencheurs()` | Installe les déclencheurs d'archivage mensuel et de suivi des signatures (idempotent) |
+| `verifierPreavis(tenant)` / `createReponsePreavisDraft(...)` | Pré-requis (EMAIL, Date_Fin) et brouillon de réponse au préavis, partagés menu / web app |
+| `webRepondrePreavis(row)` / `webEnvoyerEDLAmi(row)` | Wrappers web app du bloc Sortie |
+| `envoyerQuittanceDirecteSousVerrou(row, force)` | Corps de la quittance 1 clic, appelé sous verrou par `webEnvoyerQuittanceDirecte` |
 
 ### 6bis. Signature électronique (`Documenso.gs` / `Signature.gs`)
 
@@ -730,8 +814,8 @@ Une campagne `CANCELLED` ou `REJECTED` ne protège rien : elle ne bloque pas la 
     signature ni envoyer un email. `.claspignore` empêche `clasp push` d'envoyer `tests/` dans le
     projet Apps Script.
 13. **Déclencheur de suivi** : `installerTriggerSignatures()` est à exécuter **une fois** depuis
-    l'éditeur Apps Script. Sans lui, les statuts ne se mettent à jour que sur clic manuel
-    (« 🔄 Actualiser les statuts ») — la web app le signale dans l'en-tête de la section signature.
+    l'éditeur Apps Script ou via le menu Réglages ▸ Installer les déclencheurs automatiques. Sans lui, les statuts ne se mettent à jour que sur clic manuel
+    (« Actualiser les statuts ») ; la web app affiche « suivi horaire absent » dans l'en-tête du bloc Signature.
 14. **Régénérer n'est jamais anodin** : bail comme EDL repartent du **modèle**, donc le Google Doc
     de travail est remplacé et tout ce qui y a été saisi à la main est perdu. Une confirmation
     supplémentaire apparaît si le document est rattaché à une signature (cf. §5.12) ; hors
@@ -739,7 +823,12 @@ Une campagne `CANCELLED` ou `REJECTED` ne protège rien : elle ne bloque pas la 
     écrasé, pas seulement le PDF.
 15. **Ne jamais rattacher une donnée durable au numéro de ligne** : l'onglet `Locataires` se trie et
     se complète. Les campagnes de signature se rattachent au dossier (§5.11) ; toute nouvelle
-    fonctionnalité qui mémorise un locataire doit faire de même.
+    fonctionnalité qui mémorise un locataire doit faire de même (c'est le cas de `Journal Loyers`).
+16. **Aucun lien porteur dans le Sheet** : le lien de signature du bailleur se relit à la demande,
+    jamais stocké (cf. §3.8). La web app est servie sans `XFrameOptionsMode.ALLOWALL` : elle ne
+    s'affiche pas dans une iframe tierce. Ne pas réintroduire l'un ou l'autre.
+17. **Intérêts d'emprunt** : uniquement via le tableau d'amortissement. Ne pas rajouter de mot-clé
+    bancaire vers cette catégorie dans `MOTS_CLES_CATEGORIE` (double comptage de la mensualité).
 
 ---
 

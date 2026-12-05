@@ -6,7 +6,8 @@
   "scripts": {
     "test": "node tests/run.js",
     "lint": "node tests/lint.js",
-    "check": "npm run lint && npm test"
+    "check": "npm run lint && npm test",
+    "apercu": "node tests/apercu.js"
   },
   "engines": {
     "node": ">=18"

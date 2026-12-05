@@ -123,15 +123,15 @@ Corps HTML à coller tels quels dans la colonne `CORPS` (les autres templates so
 2. Sélectionner la fonction **`installerTriggerArchivage`** → **Exécuter** (une seule fois, autoriser les droits demandés)
 3. Le 1er de chaque mois vers 6h, les dossiers Drive des colocataires dont la case `Actif` est décochée sont déplacés dans `LOCATAIRES/OLD` (créé automatiquement)
 
-L'archivage peut aussi être lancé à la demande via le menu **🗂️ Archiver les dossiers inactifs (→ OLD)**.
+L'archivage peut aussi être lancé à la demande via le menu **Réglages ▸ Archiver les dossiers inactifs**.
 
 ---
 
 ## 5. Workflow « fin de location »
 
 1. Préavis reçu → saisir **`Date_Fin`** dans la ligne du locataire → `Dernier_Loyer` se calcule tout seul
-2. Menu **📩 Répondre au préavis** → brouillon Gmail au locataire (consignes ménage + dernier loyer + déroulé sortie)
-3. Partager le Google Doc de l'EDL (colonne `ID_DOC_EDL`) avec ton ami, en modification, puis menu **📧 Envoyer le lien de l'EDL à l'ami** → brouillon Gmail avec le lien du Google Doc
+2. Menu **Locataires et rotations ▸ Répondre au préavis** (ou web app, Dossier locataire ▸ Sortie) → brouillon Gmail au locataire (consignes ménage + dernier loyer + déroulé sortie)
+3. Partager le Google Doc de l'EDL (colonne `ID_DOC_EDL`) avec ton ami, en modification, puis menu **Locataires et rotations ▸ Envoyer le lien de l'EDL à l'ami** (ou web app, bloc Sortie) → brouillon Gmail avec le lien du Google Doc
 4. L'ami saisit les relevés et constats de sortie directement dans le Google Doc. ⚠️ Ne **pas** régénérer l'EDL : cela recopierait le modèle et effacerait tout ce qu'il a saisi
 5. Signature de l'EDL de sortie : web app ▸ Signature électronique ▸ EDL de sortie (cf. [`documenso.md`](documenso.md))
 6. Quittance du mois de sortie (menu, groupée ou web app) → **détection automatique du dernier loyer** : montant `Dernier_Loyer`, période du 1er du mois au `Date_Fin`

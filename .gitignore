@@ -16,3 +16,6 @@ node_modules/
 .idea/
 .vscode/
 *.log
+
+# Aperçu hors ligne des pages HTML (npm run apercu)
+apercu/

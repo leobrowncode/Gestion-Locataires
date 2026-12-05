@@ -489,7 +489,7 @@ test('le bailleur est r1 et signe en premier, le locataire r2', () => {
   assertEgal(payload.meta.signingOrder, 'SEQUENTIAL', 'enveloppe en mode séquentiel');
 });
 
-test('après distribution : URL de signature du bailleur conservée', () => {
+test('après distribution : URL du bailleur renvoyée, jamais écrite dans le Sheet', () => {
   const env = harness.creerEnvironnement();
   env.urlFetch.setRouteur(routeur({
     get: () => ({ code: 200, corps: enveloppe('DRAFT', { items: itemsPour(env, 'BAIL') }) })
@@ -500,7 +500,9 @@ test('après distribution : URL de signature du bailleur conservée', () => {
   assertEgal(res.statut, 'AWAITING_BAILLEUR', 'en attente du bailleur');
 
   const suivi = lignesSuivi(env)[0];
-  assertEgal(suivi.bailleurSigningUrl, 'https://app.documenso.com/sign/tok1', 'URL tracée');
+  assertEgal(suivi.bailleurSigningUrl, '', 'lien porteur absent du suivi');
+  assertAbsent(JSON.stringify(env.onglets.get('SignatureRequests').valeurs), '/sign/',
+               'aucun lien de signature dans l\'onglet');
   assertEgal(String(suivi.bailleurRecipientId), '101', 'recipientId du bailleur');
   assertEgal(String(suivi.locataireRecipientId), '102', 'recipientId du locataire');
 });
@@ -1524,7 +1526,7 @@ test('fiche locataire : trois lignes d\'état, bouton principal adapté', () => 
   const bail = etat.find((d) => d.cle === 'BAIL');
   assertEgal(bail.statut, 'AWAITING_BAILLEUR', 'en attente du bailleur');
   assertEgal(bail.actionPrincipale.cle, 'SIGNER', 'bouton « Signer maintenant »');
-  assertEgal(bail.bailleurSigningUrl, 'https://app.documenso.com/sign/tok1', 'URL du bailleur');
+  assert(!('bailleurSigningUrl' in bail), 'la fiche ne transporte pas le lien porteur');
   assertEgal(etat.find((d) => d.cle === 'EDL_ENTREE').statut, 'NON_ENVOYE',
              'l\'EDL n\'est pas affecté par la campagne du bail');
 });
@@ -1979,6 +1981,551 @@ test('signature : liste limitée aux actifs et à ceux sans date de fin', () => 
   assert(elig(false, '   '), 'date de fin vide (espaces)');
   assert(!elig(false, new Date(2027, 7, 31)), 'parti : inactif avec Date');
   assert(!elig(false, '31/08/2027'), 'parti : inactif avec chaîne');
+});
+
+// ---------------------------------------------------------------------------
+// Interface : menu, web app, pages HTML
+// ---------------------------------------------------------------------------
+
+const fs = require('fs');
+const path = require('path');
+const RACINE = path.join(__dirname, '..');
+const PAGES_HTML = ['Mobile.html', 'Compta_Form.html', 'Compta_CSV.html', 'Compta_Amort.html'];
+
+/** Noms de toutes les fonctions déclarées au niveau global des .gs. */
+function fonctionsServeur() {
+  const noms = new Set();
+  harness.TOUS_LES_GS.forEach((nom) => {
+    const source = fs.readFileSync(path.join(RACINE, nom), 'utf8');
+    for (const m of source.matchAll(/^function\s+([A-Za-z_$][\w$]*)\s*\(/gm)) noms.add(m[1]);
+  });
+  return noms;
+}
+
+/**
+ * Méthodes enchaînées après `google.script.run` (`.a(...).b(...)`), en sautant
+ * le contenu des parenthèses : les callbacks n'appartiennent pas à la chaîne.
+ */
+function chaineDAppels(source, i) {
+  const noms = [];
+  for (;;) {
+    while (/\s/.test(source[i])) i++;
+    if (source[i] !== '.') return noms;
+    i++;
+    while (/\s/.test(source[i])) i++;
+    const m = /^[A-Za-z_$][\w$]*/.exec(source.slice(i));
+    if (!m) return noms;
+    noms.push(m[0]);
+    i += m[0].length;
+    while (/\s/.test(source[i])) i++;
+    if (source[i] === '[') return noms;
+    if (source[i] !== '(') return noms;
+    let profondeur = 0;
+    let guillemet = null;
+    for (; i < source.length; i++) {
+      const c = source[i];
+      if (guillemet) {
+        if (c === '\\') i++;
+        else if (c === guillemet) guillemet = null;
+      } else if (c === '\'' || c === '"' || c === '`') guillemet = c;
+      else if (c === '(') profondeur++;
+      else if (c === ')' && --profondeur === 0) { i++; break; }
+    }
+  }
+}
+
+/** Ui factice : enregistre l'arbre du menu construit par onOpen. */
+function uiFactice() {
+  function menu(titre) {
+    const m = { titre, entrees: [] };
+    m.addItem = (libelle, fn) => { m.entrees.push({ libelle, fn }); return m; };
+    m.addSeparator = () => { m.entrees.push('-'); return m; };
+    m.addSubMenu = (sous) => { m.entrees.push({ sousMenu: sous }); return m; };
+    m.addToUi = () => { ui.menus.push(m); };
+    return m;
+  }
+  const ui = { menus: [], createMenu: menu };
+  return ui;
+}
+
+function handlersDuMenu(m, acc) {
+  acc = acc || [];
+  m.entrees.forEach((e) => {
+    if (e === '-') return;
+    if (e.sousMenu) handlersDuMenu(e.sousMenu, acc);
+    else acc.push(e.fn);
+  });
+  return acc;
+}
+
+test('menu : sous-menus par usage, chaque entrée pointe vers une fonction existante', () => {
+  const env = harness.creerEnvironnement();
+  const ui = uiFactice();
+  env.ctx.SpreadsheetApp.getUi = () => ui;
+  env.ctx.onOpen();
+
+  assertEgal(ui.menus.length, 1, 'un seul menu ajouté');
+  const racine = ui.menus[0];
+  const sousMenus = racine.entrees.filter((e) => e.sousMenu).map((e) => e.sousMenu.titre);
+  assertEgal(sousMenus.join(' | '),
+    'Quittances et loyers | Locataires et rotations | Documents bail et EDL | Comptabilité | Réglages',
+    'regroupement par usage');
+
+  const serveur = fonctionsServeur();
+  const handlers = handlersDuMenu(racine);
+  handlers.forEach((fn) => assert(serveur.has(fn), 'fonction de menu absente : ' + fn));
+  assertEgal(new Set(handlers).size, handlers.length, 'aucune entrée en double');
+});
+
+test('menu : aucun point d\'entrée historique n\'a disparu', () => {
+  const env = harness.creerEnvironnement();
+  const ui = uiFactice();
+  env.ctx.SpreadsheetApp.getUi = () => ui;
+  env.ctx.onOpen();
+  const handlers = handlersDuMenu(ui.menus[0]);
+  [
+    'menuGenererBail', 'menuGenererEDL', 'menuGenererBailEtEDL', 'menuDemandePieces',
+    'menuEnvoyerDossierLocation', 'menuGenererQuittance', 'menuGenererQuittancesGroupees',
+    'menuEnvoyerAttestationAssurance', 'menuEnvoyerEnSignature', 'menuActualiserStatutsSignature',
+    'menuAnnulerSignature', 'menuRepondrePreavis', 'menuEnvoyerEDLAmi',
+    'menuArchiverDossiersInactifs', 'menuReparerSuiviLoyers', 'menuAjouterCharge',
+    'menuImporterCSV', 'menuImporterAmortissement', 'menuActualiserBilan'
+  ].forEach((fn) => assert(handlers.indexOf(fn) !== -1, 'entrée de menu perdue : ' + fn));
+
+  const serveur = fonctionsServeur();
+  ['triggerArchivageMensuel', 'triggerSuiviSignatures', 'installerTriggerArchivage',
+   'installerTriggerSignatures', 'doGet'].forEach((fn) =>
+    assert(serveur.has(fn), 'point d\'entrée de déclencheur ou web app absent : ' + fn));
+});
+
+test('pages HTML : chaque appel google.script.run vise une fonction serveur', () => {
+  const serveur = fonctionsServeur();
+  const techniques = new Set(['withSuccessHandler', 'withFailureHandler', 'withUserObject', 'apply']);
+  PAGES_HTML.forEach((nom) => {
+    const html = fs.readFileSync(path.join(RACINE, nom), 'utf8');
+    const appeles = new Set();
+    let i = html.indexOf('google.script.run');
+    while (i !== -1) {
+      chaineDAppels(html, i + 'google.script.run'.length).forEach((fn) => {
+        if (!techniques.has(fn)) appeles.add(fn);
+      });
+      i = html.indexOf('google.script.run', i + 1);
+    }
+    // Noms passés en chaîne à run() / confirmRun() dans la web app
+    for (const m of html.matchAll(/'(web[A-Z]\w*)'/g)) appeles.add(m[1]);
+    assert(appeles.size > 0, nom + ' : aucun appel serveur détecté');
+    appeles.forEach((fn) => assert(serveur.has(fn), nom + ' appelle une fonction absente : ' + fn));
+  });
+});
+
+test('pages HTML : chaque gestionnaire on*="f(" appelle une fonction définie dans la page', () => {
+  PAGES_HTML.forEach((nom) => {
+    const html = fs.readFileSync(path.join(RACINE, nom), 'utf8');
+    const definies = new Set([...html.matchAll(/function\s+([A-Za-z_$][\w$]*)\s*\(/g)].map((m) => m[1]));
+    const appelees = new Set([...html.matchAll(/\bon[a-z]+="\s*([A-Za-z_$][\w$]*)\s*\(/g)].map((m) => m[1]));
+    assert(appelees.size > 0, nom + ' : aucun gestionnaire détecté');
+    appelees.forEach((fn) => assert(definies.has(fn), nom + ' : gestionnaire sans fonction : ' + fn));
+  });
+});
+
+test('web app : accueil centré sur les quittances, explications derrière un bouton (i)', () => {
+  const html = fs.readFileSync(path.join(RACINE, 'Mobile.html'), 'utf8');
+  const accueil = html.slice(html.indexOf('id="ecran-accueil"'), html.indexOf('id="ecran-dossier"'));
+  assert(accueil.indexOf('id="q-cartes"') !== -1, 'cartes de quittance sur l\'accueil');
+  assert(accueil.indexOf('id="q-cartes"') < accueil.indexOf('id="liste-dossiers"'),
+         'les quittances avant les dossiers');
+  assertAbsent(html, 'class="bulle"', 'plus d\'info-bulle affichée au survol');
+
+  const bloc = html.slice(html.indexOf('var AIDES = {'), html.indexOf('};', html.indexOf('var AIDES = {')));
+  const aides = new Set([...bloc.matchAll(/^\s+(\w+): \[/gm)].map((m) => m[1]));
+  const boutons = [...html.matchAll(/data-aide(?:="|', ')(\w+)/g)].map((m) => m[1]);
+  assert(boutons.length >= 10, 'boutons (i) présents');
+  boutons.forEach((cle) => assert(aides.has(cle), 'texte d\'aide manquant : ' + cle));
+});
+
+test('pages HTML : styles partagés inclus, aucun modèle dans le JavaScript', () => {
+  PAGES_HTML.forEach((nom) => {
+    const html = fs.readFileSync(path.join(RACINE, nom), 'utf8');
+    assertContient(html, "<?!= include('Styles') ?>", nom + ' inclut Styles.html');
+    for (const bloc of html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)) {
+      assertAbsent(bloc[1], '<?', nom + ' : pas de balise de modèle dans un script');
+    }
+  });
+  const styles = fs.readFileSync(path.join(RACINE, 'Styles.html'), 'utf8');
+  assertContient(styles, 'IBM Plex Sans', 'police IBM Plex Sans');
+  assertContient(styles, 'IBM Plex Mono', 'police IBM Plex Mono');
+  [...PAGES_HTML, 'Styles.html'].forEach((nom) => {
+    const html = fs.readFileSync(path.join(RACINE, nom), 'utf8');
+    assert(!/\bInter\b/.test(html), nom + ' : la police Inter est exclue');
+  });
+  const claspignore = fs.readFileSync(path.join(RACINE, '.claspignore'), 'utf8');
+  assertContient(claspignore, '!Styles.html', 'Styles.html poussé par clasp');
+});
+
+function envAvecTemplatePreavis(locataire) {
+  const env = harness.creerEnvironnement(locataire ? { locataires: [locataire] } : {});
+  env.onglets.set('Templates', new (require('./stubs').FakeSheet)('Templates', [
+    ['NOM_TEMPLATE', 'OBJET', 'CORPS'],
+    ['REPONSE_PREAVIS', 'Préavis {{Locataire_Nom}}', '<p>Sortie le {{Date_Fin}}, dernier loyer {{Dernier_Loyer}}</p>']
+  ]));
+  const brouillons = [];
+  env.ctx.GmailApp.createDraft = (to, objet, texte, options) => {
+    brouillons.push({ to, objet, options });
+    return { getId: () => 'draft' };
+  };
+  return { env, brouillons };
+}
+
+test('web app : réponse au préavis en brouillon, refusée sans Date_Fin', () => {
+  const sansDate = envAvecTemplatePreavis();
+  assertLeve(() => sansDate.env.ctx.webRepondrePreavis(2), 'Date_Fin', 'Date_Fin exigée');
+  assertEgal(sansDate.brouillons.length, 0, 'aucun brouillon sans Date_Fin');
+
+  const loc = Object.assign(locataireSortie(), { Dernier_Loyer: 542.6 });
+  const { env, brouillons } = envAvecTemplatePreavis(loc);
+  const res = env.ctx.webRepondrePreavis(2);
+  assert(res.ok, 'réponse ok');
+  assertEgal(brouillons.length, 1, 'un brouillon');
+  assertEgal(brouillons[0].to, 'marie.dupont@example.com', 'adressé au locataire');
+  assertContient(brouillons[0].options.htmlBody, '31/08/2027', 'date de sortie');
+  assertContient(brouillons[0].options.htmlBody, '542,60', 'dernier loyer proratisé');
+});
+
+test('web app : lien de l\'EDL à l\'ami, même brouillon que le menu', () => {
+  const { env, brouillons } = envAvecTemplateAmi('<p>{{Lien_EDL}}</p>');
+  const res = env.ctx.webEnvoyerEDLAmi(2);
+  assert(res.ok, 'réponse ok');
+  assertEgal(brouillons.length, 1, 'un brouillon');
+  assertEgal(brouillons[0].to, 'ami@example.com', 'adressé à l\'ami');
+  assertContient(brouillons[0].options.htmlBody, env.ids.edlTravail, 'lien du Doc de travail');
+});
+
+test('web app : la liste des locataires expose la date de sortie', () => {
+  const env = harness.creerEnvironnement({ locataires: [locataireSortie(), Object.assign(locataireBase(), {
+    Locataire_Nom: 'MARTIN Paul', Chambre: 3
+  }), Object.assign(locataireBase(), { Locataire_Nom: 'PETIT Jean', Chambre: 1, 'Date_Fin': ' 30/06/2027 ' })] });
+  const liste = env.ctx.webGetTenants();
+  assertEgal(liste[0].dateFin, '31/08/2027', 'date de sortie formatée');
+  assertEgal(liste[1].dateFin, '', 'vide sans Date_Fin');
+  assertEgal(liste[2].dateFin, '30/06/2027', 'date saisie en texte');
+});
+
+test('quittance 1 clic : un envoi en cours bloque le second, le verrou est toujours rendu', () => {
+  const env = harness.creerEnvironnement({ locataires: [Object.assign(locataireBase(), { Actif: false })] });
+  let envois = 0;
+  env.ctx.GmailApp.sendEmail = () => { envois++; };
+
+  env.lockService._etat.occupe = true;
+  assertLeve(() => env.ctx.webEnvoyerQuittanceDirecte(2, false), 'déjà en cours', 'second envoi refusé');
+  assertEgal(envois, 0, 'aucun email');
+
+  env.lockService._etat.occupe = false;
+  assertLeve(() => env.ctx.webEnvoyerQuittanceDirecte(2, false), 'inactif', 'garde-fous inchangés');
+  assertEgal(env.lockService._etat.occupe, false, 'verrou rendu après une erreur');
+  assertEgal(env.lockService._etat.relaches, 1, 'verrou relâché une fois');
+});
+
+test('panneau : ligne active hors onglet Locataires → 0', () => {
+  const env = harness.creerEnvironnement();
+  env.ctx.SpreadsheetApp.getActiveSpreadsheet().getActiveSheet = () => ({ getName: () => 'Config' });
+  assertEgal(env.ctx.webGetLigneActive(), 0, 'autre onglet');
+  env.ctx.SpreadsheetApp.getActiveSpreadsheet().getActiveSheet = () => ({
+    getName: () => 'Locataires', getActiveRange: () => ({ getRow: () => 3 })
+  });
+  assertEgal(env.ctx.webGetLigneActive(), 3, 'ligne de l\'onglet Locataires');
+  env.ctx.SpreadsheetApp.getActiveSpreadsheet().getActiveSheet = () => ({
+    getName: () => 'Locataires', getActiveRange: () => ({ getRow: () => 1 })
+  });
+  assertEgal(env.ctx.webGetLigneActive(), 0, 'ligne d\'en-tête ignorée');
+});
+
+// ---------------------------------------------------------------------------
+// Suivi des loyers : journal par locataire
+// ---------------------------------------------------------------------------
+
+const { FakeSheet } = require('./stubs');
+
+/** Deux locataires successifs sur la chambre 2 en septembre 2026. */
+function locatairesRotation() {
+  return [
+    Object.assign(locataireBase(), {
+      'Date_Début': new Date(2026, 2, 1), 'Date_Fin': new Date(2026, 8, 12)
+    }),
+    Object.assign(locataireBase(), {
+      Locataire_Nom: 'MARTIN Paul', EMAIL: 'paul.martin@example.com',
+      'Date_Début': new Date(2026, 8, 15), 'Date_Fin': ''
+    })
+  ];
+}
+
+function journal(env) {
+  const sheet = env.onglets.get('Journal Loyers');
+  return sheet ? sheet.valeurs.slice(1) : [];
+}
+
+/** Cellule mois × chambre de la vue « Suivi Loyers ». */
+function celluleSuivi(env, mois, chambre) {
+  const ligne = env.onglets.get('Suivi Loyers').valeurs.find((l) => l[0] === mois);
+  return ligne ? ligne[chambre] : undefined;
+}
+
+test('suivi des loyers : deux locataires sur la même chambre le même mois, aucun écrasement', () => {
+  const env = harness.creerEnvironnement({ locataires: locatairesRotation() });
+  const [marie, paul] = [env.ctx.getTenantByRow(2), env.ctx.getTenantByRow(3)];
+  const chambre = env.ctx.getChambreData(2);
+
+  env.ctx.addSuiviLoyer(marie, chambre, 'septembre 2026', 224);
+  env.ctx.addSuiviLoyer(paul, chambre, 'septembre 2026', 299);
+
+  assertEgal(journal(env).length, 2, 'une ligne par locataire');
+  assertEgal(journal(env).map((l) => l[2]).join(' | '), 'DUPONT Marie | MARTIN Paul', 'locataires distincts');
+  assertEgal(celluleSuivi(env, 'septembre 2026', 2), 523, 'la vue additionne les deux loyers');
+
+  env.ctx.addSuiviLoyer(marie, chambre, 'septembre 2026', 230);
+  assertEgal(journal(env).length, 2, 'un renvoi met à jour la ligne du locataire');
+  assertEgal(journal(env)[0][4], 230, 'nouveau montant de Marie');
+  assertEgal(celluleSuivi(env, 'septembre 2026', 2), 529, 'vue recalculée');
+});
+
+test('suivi des loyers : « déjà envoyée » vise le bon locataire', () => {
+  const env = harness.creerEnvironnement({ locataires: locatairesRotation() });
+  const cible = env.ctx.getMoisQuittanceCible().label;
+  const [marie, paul] = [env.ctx.getTenantByRow(2), env.ctx.getTenantByRow(3)];
+
+  env.ctx.addSuiviLoyer(marie, env.ctx.getChambreData(2), cible, 560);
+
+  assert(env.ctx.webQuittanceDejaEnvoyee(marie), 'Marie : déjà envoyée');
+  assert(!env.ctx.webQuittanceDejaEnvoyee(paul), 'Paul, même chambre : pas encore envoyée');
+  const liste = env.ctx.webGetTenants();
+  assertEgal(liste.find((t) => t.nom === 'DUPONT Marie').quittanceMois, true, 'badge Marie');
+  assertEgal(liste.find((t) => t.nom === 'MARTIN Paul').quittanceMois, false, 'badge Paul');
+});
+
+/** Ancien format : une cellule par mois et par chambre, avec les défauts connus. */
+function ancienSuivi() {
+  return new FakeSheet('Suivi Loyers', [
+    ['Mois', 'Chambre 1', 'Chambre 2', 'Chambre 3', 'Total'],
+    ['août 2026', '', 560, '', '=B2+C2+D2'],
+    ['septembre 2026', 580, 299, '', '=B3+C3+D3'],
+    // Mois converti en date par Sheets + ligne en double d'un même mois
+    [new Date(2026, 9, 1), '', 560, '', '=B4+C4+D4'],
+    ['octobre 2026', '', '', 460, '=B5+C5+D5']
+  ]);
+}
+
+test('migration du suivi des loyers : aucun montant perdu, rattachement prudent', () => {
+  const env = harness.creerEnvironnement({ locataires: locatairesRotation() });
+  env.onglets.set('Suivi Loyers', ancienSuivi());
+  const avant = JSON.stringify(env.onglets.get('Suivi Loyers').valeurs);
+
+  const res = env.ctx.migrerSuiviLoyers();
+
+  assertEgal(res.importees, 5, 'cinq montants (doublon d\'octobre fusionné)');
+  const lignes = journal(env);
+  const total = lignes.reduce((s, l) => s + l[4], 0);
+  assertEgal(total, 560 + 580 + 299 + 560 + 460, 'somme identique à l\'ancien suivi');
+  const aout = lignes.find((l) => l[0] === 'août 2026');
+  assertEgal(aout[2], 'DUPONT Marie', 'seule occupante en août : rattachée');
+  const sept = lignes.find((l) => l[0] === 'septembre 2026' && l[1] === 2);
+  assertEgal(sept[2], '', 'deux occupants en septembre : non attribuée');
+  assertContient(res.nonAttribuees.join(' | '), 'septembre 2026, chambre 2', 'signalée à vérifier');
+  assertEgal(JSON.stringify(env.onglets.get('Suivi Loyers').valeurs), avant, 'Suivi Loyers inchangé');
+});
+
+test('migration du suivi des loyers : idempotente', () => {
+  const env = harness.creerEnvironnement({ locataires: locatairesRotation() });
+  env.onglets.set('Suivi Loyers', ancienSuivi());
+  env.ctx.migrerSuiviLoyers();
+  const apresPremiere = JSON.stringify(journal(env).map((l) => l.slice(0, 6)));
+
+  const res = env.ctx.migrerSuiviLoyers();
+  assertEgal(res.importees, 0, 'rien de réimporté');
+  assertEgal(res.dejaPresentes, 5, 'tout est déjà présent');
+  assertEgal(JSON.stringify(journal(env).map((l) => l.slice(0, 6))), apresPremiere, 'journal inchangé');
+  assertEgal(env.ctx.migrerDonnees().loyers.importees, 0, 'idem via migrerDonnees');
+});
+
+test('migration du suivi des loyers : automatique à la première quittance', () => {
+  const env = harness.creerEnvironnement({ locataires: locatairesRotation() });
+  env.onglets.set('Suivi Loyers', ancienSuivi());
+  const paul = env.ctx.getTenantByRow(3);
+
+  env.ctx.addSuiviLoyer(paul, env.ctx.getChambreData(2), 'novembre 2026', 560);
+
+  assertEgal(journal(env).length, 6, 'historique importé + nouvelle quittance');
+  assertEgal(celluleSuivi(env, 'août 2026', 2), 560, 'mois anciens intacts');
+  assertEgal(celluleSuivi(env, 'novembre 2026', 2), 560, 'nouveau mois inscrit');
+});
+
+test('suivi des loyers : sans journal, la lecture se fait sur l\'ancien suivi sans rien écrire', () => {
+  const env = harness.creerEnvironnement({ locataires: locatairesRotation() });
+  env.onglets.set('Suivi Loyers', ancienSuivi());
+  const [marie, paul] = [env.ctx.getTenantByRow(2), env.ctx.getTenantByRow(3)];
+
+  const aout = env.ctx.quittancesEnregistreesPourMois('août 2026');
+  assert(env.ctx.quittanceEnregistreePourLocataire(aout, marie), 'août : Marie');
+  assert(!env.ctx.quittanceEnregistreePourLocataire(aout, paul), 'août : pas Paul');
+
+  // Ligne non attribuée : comptée pour chacun, mieux vaut « Renvoyer » qu'un doublon.
+  const sept = env.ctx.quittancesEnregistreesPourMois('septembre 2026');
+  assert(env.ctx.quittanceEnregistreePourLocataire(sept, marie), 'septembre : Marie');
+  assert(env.ctx.quittanceEnregistreePourLocataire(sept, paul), 'septembre : Paul');
+  assert(!env.onglets.has('Journal Loyers'), 'aucun onglet créé par une lecture');
+});
+
+test('suivi des loyers : une ligne historique complétée à la main est rattachée', () => {
+  const env = harness.creerEnvironnement({ locataires: locatairesRotation() });
+  env.onglets.set('Suivi Loyers', ancienSuivi());
+  env.ctx.migrerSuiviLoyers();
+  const ligne = env.onglets.get('Journal Loyers').valeurs.find((l) => l[0] === 'septembre 2026' && l[1] === 2);
+  ligne[2] = 'MARTIN Paul';
+
+  const sept = env.ctx.quittancesEnregistreesPourMois('septembre 2026');
+  assert(env.ctx.quittanceEnregistreePourLocataire(sept, env.ctx.getTenantByRow(3)), 'Paul');
+  assert(!env.ctx.quittanceEnregistreePourLocataire(sept, env.ctx.getTenantByRow(2)), 'plus Marie');
+});
+
+// ---------------------------------------------------------------------------
+// Import bancaire : crédits et mensualités de prêt
+// ---------------------------------------------------------------------------
+
+function envCompta() {
+  const env = harness.creerEnvironnement();
+  env.onglets.set('Comptabilité', new FakeSheet('Comptabilité', [
+    ['Date', 'Catégorie', 'Description', 'Montant', 'Chambre', 'Justificatif']
+  ]));
+  return env;
+}
+
+const RELEVE_SIGNE = [
+  'Date;Libellé;Montant',
+  '05/11/2026;PRLV EDF;-62,40',
+  '06/11/2026;VIR LOYER CHAMBRE 2;560,00',
+  '07/11/2026;ECHEANCE PRET IMMO LCL;-812,30',
+  '08/11/2026;REMBOURSEMENT AMAZON;24,99',
+  '10/11/2026;PRLV LCL FRAIS TENUE COMPTE;-3,00'
+].join('\n');
+
+test('import CSV : les crédits ne deviennent pas des charges', () => {
+  const env = envCompta();
+  const res = env.ctx.parseCSVBanque(RELEVE_SIGNE, { separator: ';', dateCol: 0, descCol: 1, montantCol: 2, startRow: 1 });
+
+  assertEgal(res.sens, 'signe', 'montant signé détecté');
+  assertEgal(res.creditCount, 2, 'loyer reçu et remboursement écartés');
+  assertEgal(res.rows.map((r) => r.description).join(' | '), 'PRLV EDF | PRLV LCL FRAIS TENUE COMPTE',
+             'seuls les débits restent');
+  assertEgal(res.rows[0].montant, 62.4, 'débit en valeur absolue');
+});
+
+test('import CSV : la mensualité de prêt n\'est jamais comptée en intérêts', () => {
+  const env = envCompta();
+  const res = env.ctx.parseCSVBanque(RELEVE_SIGNE, { separator: ';', dateCol: 0, descCol: 1, montantCol: 2, startRow: 1 });
+
+  assertEgal(res.pretCount, 1, 'mensualité écartée');
+  res.rows.forEach((r) => assert(r.categorie !== 'Intérêts d\'emprunt', r.description + ' pas en intérêts'));
+  assertEgal(env.ctx.autoCategorie('PRLV BOURSORAMA CB'), '', 'un nom de banque ne vaut pas intérêts');
+  Object.keys(env.ctx.MOTS_CLES_CATEGORIE).forEach((cat) =>
+    assert(cat !== 'Intérêts d\'emprunt', 'aucun mot-clé ne mène aux intérêts'));
+  assert(env.ctx.getCategoriesList().indexOf('Intérêts d\'emprunt') === -1, 'absente de l\'aperçu CSV');
+
+  assertLeve(() => env.ctx.importerLignesCSV([
+    { dateISO: '2026-11-07', description: 'ECHEANCE', montant: 812.3, categorie: 'Intérêts d\'emprunt' }
+  ]), 'tableau d\'amortissement', 'import refusé en intérêts');
+  assertEgal(env.onglets.get('Comptabilité').valeurs.length, 1, 'rien écrit');
+
+  const n = env.ctx.importerInteretsCredit([
+    { dateISO: '2026-11-05', description: 'Intérêts crédit — 11/2026', interets: 187.9 }
+  ]);
+  assertEgal(n, 1, 'le tableau d\'amortissement reste la source des intérêts');
+  assertEgal(env.onglets.get('Comptabilité').valeurs[1][1], 'Intérêts d\'emprunt', 'catégorie intérêts');
+});
+
+test('import CSV : colonne de débits positifs et sens forcé', () => {
+  const env = envCompta();
+  const releve = ['Date;Libellé;Débit', '05/11/2026;PRLV EDF;62,40', '07/11/2026;MENSUALITE PRET;812,30'].join('\n');
+  const mapping = { separator: ';', dateCol: 0, descCol: 1, montantCol: 2, startRow: 1 };
+
+  const auto = env.ctx.parseCSVBanque(releve, mapping);
+  assertEgal(auto.sens, 'debit', 'aucun négatif : colonne de débits');
+  assertEgal(auto.rows.length, 1, 'EDF gardé, mensualité écartée');
+
+  const force = env.ctx.parseCSVBanque(releve, Object.assign({ sens: 'signe' }, mapping));
+  assertEgal(force.rows.length, 0, 'sens signé forcé : montants positifs = crédits');
+  assertEgal(force.creditCount, 2, 'les deux montants positifs comptés comme crédits');
+});
+
+test('contrôle des intérêts : mensualité importée et doublon du mois signalés', () => {
+  const env = envCompta();
+  const data = [
+    ['Date', 'Catégorie', 'Description', 'Montant', 'Chambre', 'Justificatif'],
+    [new Date(2026, 0, 5), 'Intérêts d\'emprunt', 'Intérêts crédit — 01/2026', 187.9, '', ''],
+    [new Date(2026, 1, 5), 'Intérêts d\'emprunt', 'Intérêts crédit — 02/2026', 186.2, '', ''],
+    [new Date(2026, 1, 7), 'Intérêts d\'emprunt', 'ECHEANCE PRET IMMO LCL', 812.3, '', ''],
+    [new Date(2026, 1, 9), 'Électricité', 'PRLV EDF', 62.4, '', '']
+  ];
+  const res = env.ctx.interetsAVerifier(data);
+  assertEgal(res.map((l) => l.row).join(','), '3,4', 'février : tableau + mensualité');
+  assertContient(res[1].motif, 'hors tableau', 'mensualité hors tableau');
+  assertContient(res[0].motif, 'plusieurs lignes', 'doublon du mois');
+});
+
+// ---------------------------------------------------------------------------
+// Signature : lien du bailleur et web app
+// ---------------------------------------------------------------------------
+
+test('signature : le lien du bailleur est relu chez Documenso, jamais stocké', () => {
+  const env = harness.creerEnvironnement();
+  env.urlFetch.setRouteur(routeur({
+    get: () => ({ code: 200, corps: enveloppe('PENDING', { items: itemsPour(env, 'BAIL') }) })
+  }));
+  const res = env.ctx.envoyerDemandeSignature(2, 'BAIL');
+  const sheet = env.onglets.get('SignatureRequests');
+  const col = sheet.valeurs[0].indexOf('bailleurSigningUrl');
+  // Valeur laissée par une version précédente
+  sheet.valeurs[1][col] = 'https://app.documenso.com/sign/ANCIEN';
+
+  const lien = env.ctx.webGetSigningUrlBailleur(res.signatureRequestId);
+  assertEgal(lien.url, 'https://app.documenso.com/sign/tok1', 'lien courant, pas la valeur stockée');
+  assertEgal(sheet.valeurs[1][col], 'https://app.documenso.com/sign/ANCIEN', 'la lecture n\'écrit rien');
+
+  env.ctx.actualiserStatutsSignature();
+  assertEgal(sheet.valeurs[1][col], '', 'l\'actualisation efface l\'ancien lien');
+  assertAbsent(JSON.stringify(sheet.valeurs), '/sign/', 'plus aucun lien porteur dans l\'onglet');
+});
+
+test('signature : purge des liens stockés idempotente', () => {
+  const env = harness.creerEnvironnement();
+  assertEgal(env.ctx.purgerLiensSignatureStockes(), 0, 'sans onglet de suivi');
+  assert(!env.onglets.has('SignatureRequests'), 'la purge ne crée pas l\'onglet');
+
+  env.urlFetch.setRouteur(routeur({
+    get: () => ({ code: 200, corps: enveloppe('DRAFT', { items: itemsPour(env, 'BAIL') }) })
+  }));
+  env.ctx.envoyerDemandeSignature(2, 'BAIL');
+  const sheet = env.onglets.get('SignatureRequests');
+  sheet.valeurs[1][sheet.valeurs[0].indexOf('bailleurSigningUrl')] = 'https://app.documenso.com/sign/x';
+
+  assertEgal(env.ctx.purgerLiensSignatureStockes(), 1, 'un lien effacé');
+  assertEgal(env.ctx.purgerLiensSignatureStockes(), 0, 'relancer ne fait rien');
+  assertEgal(env.ctx.migrerDonnees().liensEffaces, 0, 'idem via migrerDonnees');
+});
+
+test('web app : servie sans ALLOWALL (pas d\'affichage dans une iframe tierce)', () => {
+  const env = harness.creerEnvironnement();
+  const appels = [];
+  const sortie = {
+    setTitle() { appels.push('setTitle'); return sortie; },
+    addMetaTag() { appels.push('addMetaTag'); return sortie; },
+    setXFrameOptionsMode(mode) { appels.push('xframe:' + mode); return sortie; }
+  };
+  env.ctx.HtmlService = {
+    XFrameOptionsMode: { ALLOWALL: 'ALLOWALL', DEFAULT: 'DEFAULT' },
+    createTemplateFromFile: () => ({ evaluate: () => sortie })
+  };
+  env.ctx.doGet();
+  assert(appels.indexOf('setTitle') !== -1, 'page servie');
+  assertEgal(appels.filter((a) => a.indexOf('xframe:') === 0).join(), '', 'mode d\'iframe par défaut');
+  assertAbsent(fs.readFileSync(path.join(RACINE, 'WebApp.gs'), 'utf8'), 'ALLOWALL', 'ALLOWALL retiré');
 });
 
 // ---------------------------------------------------------------------------

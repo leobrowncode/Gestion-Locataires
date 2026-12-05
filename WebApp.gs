@@ -23,10 +23,25 @@
  * Point d'entrée HTTP — sert l'interface mobile.
  */
 function doGet() {
-  return HtmlService.createHtmlOutputFromFile('Mobile')
-    .setTitle('🏠 Gestion Locataires')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover')
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+  return pageInterface('Mobile', 'webapp')
+    .setTitle('Gestion Locataires')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
+}
+
+/**
+ * Ligne active de l'onglet Locataires (panneau latéral), 0 si la sélection
+ * est ailleurs. Hors du Sheet (web app), la sélection n'a pas de sens.
+ * @return {number}
+ */
+function webGetLigneActive() {
+  try {
+    var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+    if (!sheet || sheet.getName() !== 'Locataires') return 0;
+    var row = sheet.getActiveRange().getRow();
+    return row >= 2 ? row : 0;
+  } catch (e) {
+    return 0;
+  }
 }
 
 
@@ -95,10 +110,11 @@ function webGetTenants() {
   var iBail = col('ID_PDF_BAIL');
   var iEdl = col('ID_PDF_EDL');
   var iDateFin = col('Date_Fin');
+  var iDossier = col('dossierId');
 
-  // Chambres dont la quittance du mois CIBLE (cf. getMoisQuittanceCible) est
-  // déjà enregistrée — même mois que celui du bouton 1 clic.
-  var chambresPayees = chambresQuittanceesPourMois(getMoisQuittanceCible().label);
+  // Quittances du mois CIBLE (cf. getMoisQuittanceCible) déjà enregistrées,
+  // même mois que celui du bouton 1 clic.
+  var quittances = quittancesEnregistreesPourMois(getMoisQuittanceCible().label);
 
   var tenants = [];
   for (var r = 1; r < data.length; r++) {
@@ -108,6 +124,9 @@ function webGetTenants() {
     var chambre = data[r][iChambre] || '';
     var actif = statutValueIsActif(rawStatut);
     var dateFin = iDateFin >= 0 ? data[r][iDateFin] : '';
+    var dateFinTexte = (dateFin instanceof Date)
+      ? (isNaN(dateFin.getTime()) ? '' : formatValue(dateFin))
+      : (dateFin || '').toString().trim();
     tenants.push({
       row: r + 1,
       nom: nom,
@@ -119,8 +138,14 @@ function webGetTenants() {
       // État des documents (badges UI)
       bail: iBail >= 0 ? !!(data[r][iBail] || '').toString().trim() : false,
       edl: iEdl >= 0 ? !!(data[r][iEdl] || '').toString().trim() : false,
-      // Quittance du mois courant déjà envoyée pour cette chambre ?
-      quittanceMois: chambresPayees['' + parseInt(chambre, 10)] === true
+      // Date de sortie connue : la web app ouvre alors la section « Sortie »
+      dateFin: dateFinTexte,
+      // Quittance du mois cible déjà envoyée à CE locataire ?
+      quittanceMois: quittanceEnregistreePourLocataire(quittances, {
+        Locataire_Nom: nom,
+        Chambre: chambre,
+        dossierId: iDossier >= 0 ? data[r][iDossier] : ''
+      })
     });
   }
   return tenants;
@@ -163,42 +188,13 @@ function getMoisQuittanceCible(now) {
 var JOUR_BASCULE_MOIS_SUIVANT = 25;
 
 /**
- * Retourne un dictionnaire { "1": true, "2": true, ... } des numéros de
- * chambre dont la quittance du mois donné est déjà inscrite dans
- * l'onglet "Suivi Loyers" (cellule > 0).
- * @param {string} moisNom — ex. "Juin 2026".
- * @return {Object<string, boolean>}
- */
-function chambresQuittanceesPourMois(moisNom) {
-  var out = {};
-  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Suivi Loyers');
-  if (!sheet) return out;
-  var data = sheet.getDataRange().getValues();
-  var cible = normalizeMoisKey(moisNom);
-
-  // Comparaison normalisée (cellule éventuellement convertie en date par
-  // Sheets) et parcours de TOUTES les lignes du mois : d'anciens doublons
-  // peuvent répartir les chambres sur plusieurs lignes, s'arrêter à la
-  // première en manquerait une partie.
-  for (var i = 1; i < data.length; i++) {
-    if (normalizeMoisKey(data[i][0]) !== cible) continue;
-    // Colonnes B,C,D = Chambre 1,2,3
-    for (var ch = 1; ch <= 3; ch++) {
-      var val = parseEuro(data[i][ch]);
-      if (!isNaN(val) && val > 0) out['' + ch] = true;
-    }
-  }
-  return out;
-}
-
-/**
- * true si la quittance du mois CIBLE est déjà enregistrée pour la chambre.
- * @param {(number|string)} chambre — numéro de chambre.
+ * true si la quittance du mois CIBLE est déjà enregistrée pour ce locataire.
+ * @param {Object} tenant — Locataire chargé (getTenantByRow).
  * @return {boolean}
  */
-function webQuittanceDejaEnvoyee(chambre) {
-  var payees = chambresQuittanceesPourMois(getMoisQuittanceCible().label);
-  return payees['' + parseInt(chambre, 10)] === true;
+function webQuittanceDejaEnvoyee(tenant) {
+  return quittanceEnregistreePourLocataire(
+    quittancesEnregistreesPourMois(getMoisQuittanceCible().label), tenant);
 }
 
 /**
@@ -455,6 +451,36 @@ function webEnvoyerAttestationAssurance(row) {
   return { ok: true, message: '✅ Attestation générée\n' + result.pdfFile.getName() + '\n📧 Brouillon créé pour ' + tenant['EMAIL'] };
 }
 
+/** Brouillon de réponse au préavis (équivalent web de menuRepondrePreavis). */
+function webRepondrePreavis(row) {
+  var tenant = getTenantByRow(row);
+  var config = getConfig();
+  var chambre = getChambreData(tenant['Chambre']);
+  createReponsePreavisDraft(tenant, config, chambre);
+  var dernierLoyer = parseEuro(tenant['Dernier_Loyer']);
+  return {
+    ok: true,
+    message: '✅ Brouillon de réponse au préavis créé\n' + tenant['EMAIL'] +
+      (isNaN(dernierLoyer) ? '\n⚠️ Dernier_Loyer vide : montant à compléter dans le brouillon' : '')
+  };
+}
+
+/**
+ * Brouillon à l'ami qui réalise l'EDL, avec le lien du Google Doc de travail
+ * (équivalent web de menuEnvoyerEDLAmi). Le partage du Doc reste manuel.
+ */
+function webEnvoyerEDLAmi(row) {
+  var tenant = getTenantByRow(row);
+  var config = getConfig();
+  var chambre = getChambreData(tenant['Chambre']);
+  createEDLAmiDraft(tenant, config, chambre);
+  return {
+    ok: true,
+    message: '✅ Brouillon créé pour ' + config['EMAIL_AMI_EDL'] +
+      '\nPartagez le Google Doc de l\'EDL avec cette adresse avant l\'envoi.'
+  };
+}
+
 
 // ---------------------------------------------------------------------------
 // NOUVEAU — Gestion "Actif" (colonne A) + envoi direct quittance 1 clic
@@ -496,6 +522,20 @@ function webSetActif(row, actif) {
  * @return {{ok:boolean, message:string}}
  */
 function webEnvoyerQuittanceDirecte(row, force) {
+  // Deux appuis rapprochés (ou deux appareils) lisent « Suivi Loyers » avant
+  // que la première quittance y soit inscrite : sans verrou, les deux partent.
+  var verrou = LockService.getScriptLock();
+  if (!verrou.tryLock(30000)) {
+    throw new Error('Un envoi de quittance est déjà en cours. Réessayez dans quelques secondes.');
+  }
+  try {
+    return envoyerQuittanceDirecteSousVerrou(row, force);
+  } finally {
+    verrou.releaseLock();
+  }
+}
+
+function envoyerQuittanceDirecteSousVerrou(row, force) {
   var tenant = getTenantByRow(row);
   var config = getConfig();
   var chambre = getChambreData(tenant['Chambre']);
@@ -505,14 +545,16 @@ function webEnvoyerQuittanceDirecte(row, force) {
   }
   if (!tenant['EMAIL']) throw new Error('Pas d\'email pour ce colocataire.');
 
-  // Garde anti-double-envoi : quittance du mois en cours déjà enregistrée ?
-  if (!force && webQuittanceDejaEnvoyee(tenant['Chambre'])) {
-    throw new Error('Quittance du mois en cours déjà envoyée pour cette chambre (voir « Suivi Loyers »). Renvoi annulé.');
-  }
-
   // Mois visé : suivant à partir du 25 (virement de fin de mois), sinon
   // mois en cours. Même règle que le libellé du bouton côté UI.
   var cible = getMoisQuittanceCible();
+
+  // Garde anti-double-envoi : quittance du mois cible déjà enregistrée ?
+  if (!force && webQuittanceDejaEnvoyee(tenant)) {
+    throw new Error('Quittance de ' + cible.label + ' déjà envoyée à ' + tenant['Locataire_Nom'] +
+                    ' (voir « Journal Loyers »). Renvoi annulé.');
+  }
+
   var mois = cible.mois;
   var annee = cible.annee;
 

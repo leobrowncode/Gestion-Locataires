@@ -269,7 +269,11 @@ class FakeSheet {
     return this._range(1, 1, données.length, nbCol, données);
   }
   getRange(row, col, nbLignes, nbCols) {
-    if (typeof row === 'string') throw new Error('getRange(A1) non simulé');
+    // Plages A1 (« B:E », « A2:A ») : seulement pour la mise en forme.
+    if (typeof row === 'string') {
+      const sansEffet = function() { return this; };
+      return { setNumberFormat: sansEffet, setFontWeight: sansEffet, setFontColor: sansEffet };
+    }
     nbLignes = nbLignes || 1;
     nbCols = nbCols || 1;
     this._assurerTaille(row + nbLignes - 1, col + nbCols - 1);
@@ -345,6 +349,7 @@ function construireSpreadsheetApp(onglets) {
 // ---------------------------------------------------------------------------
 
 const MOIS_FORMAT = {
+  'MM/yyyy': (d) => `${pad(d.getMonth() + 1)}/${d.getFullYear()}`,
   'dd/MM/yyyy': (d) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`,
   'yyyy-MM-dd': (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
   yyyyMMdd: (d) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`,

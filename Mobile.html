@@ -4,364 +4,588 @@
   <base target="_top">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#1a73e8">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Locataires">
-  <title>🏠 Gestion Locataires</title>
+  <meta name="theme-color" content="#F1F0EC">
+  <title>Gestion Locataires</title>
+  <?!= include('Styles') ?>
   <style>
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    html, body { margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: #f5f7fa;
-      color: #1f2937;
-      padding: 16px 16px 120px;
-      max-width: 600px;
-      margin: 0 auto;
-      min-height: 100vh;
+    :root {
+      --fond: #F1F0EC;
+      --carte: #FFFFFF;
+      --encre: #141414;
+      --texte-2: #5E5E5A;
+      --texte-3: #8C8C86;
+      --filet: #E6E4DE;
+      --gris: #ECEBE6;
+      --vert: #1E6A3B;
+      --vert-fond: #E3F0E7;
+      --ambre: #8A5A00;
+      --ambre-fond: #FAEFD8;
+      --rouge: #B42318;
+      --rouge-fond: #FCEBE9;
+      --r-carte: 20px;
+      --r-btn: 14px;
+      --ombre: 0 1px 2px rgba(20, 20, 20, 0.04), 0 6px 20px rgba(20, 20, 20, 0.05);
+      --haut: env(safe-area-inset-top);
+      --bas: env(safe-area-inset-bottom);
     }
-    .topbar {
+
+    body {
+      font-size: 16px;
+      line-height: 1.45;
+      background: var(--fond);
+      padding: 0 16px calc(32px + var(--bas));
+    }
+    body.avec-onglets { padding-bottom: calc(116px + var(--bas)); }
+    .app { max-width: 560px; margin: 0 auto; }
+    h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
+
+    /* Boutons */
+    button, .btn {
+      min-height: 52px;
+      padding: 12px 18px;
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--encre);
+      background: var(--carte);
+      border: 0;
+      border-radius: var(--r-btn);
+      transition: background-color var(--t-rapide), transform var(--t-rapide), opacity var(--t-rapide);
+    }
+    button:hover, .btn:hover { border-color: transparent; }
+    button:active:not(:disabled), .btn:active { transform: scale(0.98); }
+    .b-principal { background: var(--encre); color: #FFFFFF; }
+    .b-principal:hover { background: #2B2B2B; }
+    .b-secondaire, .btn.b-secondaire { background: var(--gris); }
+    .b-texte { background: transparent; color: var(--texte-2); }
+    .b-danger { background: transparent; color: var(--rouge); }
+    .large { width: 100%; }
+    .icone { width: 48px; min-height: 48px; height: 48px; padding: 0; border-radius: 50%; flex-shrink: 0; }
+    .icone svg { width: 22px; height: 22px; }
+    #refresh.tourne svg { animation: tourne 0.8s linear infinite; }
+    .boutons { display: grid; gap: 8px; margin-top: 16px; }
+    .boutons.deux { grid-template-columns: 1fr 1fr; }
+
+    /* Bouton (i) : la seule porte d'entrée vers les explications */
+    .i {
+      width: 44px;
+      height: 44px;
+      min-height: 44px;
+      padding: 0;
+      background: transparent;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .i::before {
+      content: 'i';
+      display: grid;
+      place-items: center;
+      width: 22px;
+      height: 22px;
+      margin: auto;
+      border: 1.5px solid var(--texte-3);
+      border-radius: 50%;
+      font: italic 600 13px/1 var(--sans);
+      color: var(--texte-2);
+    }
+
+    /* Formulaires */
+    label, .label { font-size: 13px; line-height: 18px; margin-bottom: 6px; }
+    input[type=text], input[type=email], input[type=number], select {
+      min-height: 52px;
+      font-size: 17px;
+      border-radius: var(--r-btn);
+      border-color: var(--filet);
+      background-color: var(--fond);
+    }
+    .champ { margin-bottom: 16px; }
+    .grille { gap: 12px; }
+
+    /* Écrans */
+    .ecran { animation: entree 220ms cubic-bezier(0.2, 0, 0, 1); }
+    @keyframes entree { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
+    #ecran-accueil { animation-name: entree-accueil; }
+    @keyframes entree-accueil { from { opacity: 0; } to { opacity: 1; } }
+
+    .entete { padding: calc(20px + var(--haut)) 0 16px; }
+    .entete-ligne { display: flex; align-items: center; gap: 2px; }
+    .entete h1 { font-size: 30px; line-height: 36px; letter-spacing: -0.02em; }
+    .espace { flex: 1; }
+    .mois-ligne { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+    .puce-mois { padding: 6px 12px; font-size: 14px; background: var(--carte); border-radius: 999px; }
+    .progression { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 14px; color: var(--texte-2); }
+    .piste { width: 64px; height: 6px; background: var(--gris); border-radius: 3px; overflow: hidden; }
+    .piste span { display: block; height: 100%; width: 0; background: var(--vert); border-radius: 3px; transition: width var(--t-menu); }
+
+    .barre-ecran {
+      position: sticky;
+      top: 0;
+      z-index: 20;
       display: flex;
       align-items: center;
-      justify-content: center;
-      position: relative;
-      margin: 4px 0 16px;
+      gap: 8px;
+      margin: 0 -16px;
+      padding: calc(10px + var(--haut)) 16px 10px;
+      background: var(--fond);
     }
-    h1 {
-      font-size: 1.3rem;
-      margin: 0;
+    .barre-ecran h1 { flex: 1; min-width: 0; font-size: 19px; line-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* Cartes */
+    .carte { background: var(--carte); border-radius: var(--r-carte); box-shadow: var(--ombre); padding: 16px; margin-bottom: 12px; }
+    .carte-tete { display: flex; align-items: center; gap: 4px; min-height: 44px; }
+    .carte-tete h3 { flex: 1; font-size: 17px; line-height: 22px; }
+    .titre-section { display: flex; align-items: center; gap: 2px; margin: 28px 0 10px; }
+    .titre-section h2 { font-size: 20px; line-height: 26px; }
+
+    .pastille {
+      display: grid;
+      place-items: center;
+      align-content: center;
+      width: 52px;
+      height: 52px;
+      flex-shrink: 0;
+      background: var(--fond);
+      border-radius: 16px;
+      font-family: var(--mono);
+      font-feature-settings: "tnum";
       text-align: center;
-      font-weight: 700;
     }
-    .refresh {
-      position: absolute;
-      right: 0;
-      width: 38px; height: 38px;
-      border-radius: 50%;
-      border: 1px solid #d1d5db;
-      background: white;
-      color: #374151;
-      font-size: 1.05rem;
-      line-height: 1;
-      cursor: pointer;
-      padding: 0;
-      margin: 0;
-    }
-    .refresh:active { background: #e5e7eb; }
-    .refresh.spinning { animation: spin 0.7s linear infinite; }
-    .card {
-      background: white;
-      border-radius: 14px;
-      padding: 16px;
-      margin-bottom: 14px;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.06);
-    }
-    label {
-      display: block;
-      font-size: 0.8rem;
-      color: #6b7280;
-      margin-bottom: 6px;
+    .pastille small { display: block; font-size: 10px; line-height: 12px; font-weight: 600; letter-spacing: 0.08em; color: var(--texte-3); }
+    .pastille b { display: block; font-size: 20px; line-height: 22px; font-weight: 600; }
+
+    .statut {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 10px;
+      font-size: 13px;
+      line-height: 18px;
       font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.3px;
+      white-space: nowrap;
+      border-radius: 999px;
+      background: var(--gris);
+      color: var(--texte-2);
     }
-    select, input {
+    .statut.ok { background: var(--vert-fond); color: var(--vert); }
+    .statut.afaire { background: var(--ambre-fond); color: var(--ambre); }
+    .statut.ko { background: var(--rouge-fond); color: var(--rouge); }
+
+    /* Quittances */
+    .q-carte { padding: 14px 16px 16px; }
+    .q-tete {
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 14px;
       width: 100%;
-      padding: 13px 14px;
-      font-size: 1rem;
-      border: 1px solid #d1d5db;
-      border-radius: 10px;
-      background: white;
-      color: #1f2937;
+      min-height: 56px;
+      padding: 0;
+      margin-bottom: 14px;
+      background: transparent;
+      text-align: left;
+      font-weight: 400;
+    }
+    .q-nom { flex: 1; min-width: 0; font-size: 18px; line-height: 24px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .vide { padding: 24px 16px; text-align: center; color: var(--texte-2); }
+
+    /* Liste des dossiers */
+    .liste { background: var(--carte); border-radius: var(--r-carte); box-shadow: var(--ombre); overflow: hidden; }
+    .ligne {
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 14px;
+      width: 100%;
+      min-height: 72px;
+      padding: 10px 12px 10px 14px;
+      background: transparent;
+      border-radius: 0;
+      text-align: left;
+    }
+    .ligne + .ligne, .liste > * + * { border-top: 1px solid var(--filet); }
+    .ligne .pastille { width: 44px; height: 44px; border-radius: 14px; }
+    .ligne .pastille b { font-size: 17px; }
+    .ligne-nom { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ligne.inactif .ligne-nom { color: var(--texte-2); font-weight: 500; }
+    .fleche { width: 20px; height: 20px; flex-shrink: 0; color: var(--texte-3); transition: transform var(--t-menu); }
+    .ligne[aria-expanded=true] .fleche { transform: rotate(90deg); }
+    .compte { font-family: var(--mono); color: var(--texte-3); font-weight: 500; }
+
+    .tuiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+    .tuile {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 20px;
+      min-height: 112px;
+      padding: 16px;
+      text-align: left;
+      border-radius: var(--r-carte);
+      box-shadow: var(--ombre);
+    }
+    .tuile svg { width: 26px; height: 26px; }
+
+    /* Dossier */
+    .identite { display: flex; align-items: center; gap: 16px; }
+    .identite .pastille { width: 64px; height: 64px; border-radius: 20px; }
+    .identite .pastille b { font-size: 24px; line-height: 26px; }
+    .identite h2 { font-size: 22px; line-height: 28px; word-break: break-word; }
+    .puces { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+    .puces:empty { display: none; }
+
+    .vue-tete { display: flex; align-items: center; gap: 2px; margin: 24px 0 10px; }
+    .vue-tete h2 { font-size: 20px; line-height: 26px; }
+
+    .etapes { background: var(--carte); border-radius: var(--r-carte); box-shadow: var(--ombre); overflow: hidden; margin-bottom: 12px; }
+    .etape { display: flex; align-items: center; padding-right: 6px; }
+    .etape + .etape { border-top: 1px solid var(--filet); }
+    .etape-btn {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 14px;
+      min-width: 0;
+      min-height: 68px;
+      padding: 12px 10px 12px 16px;
+      background: transparent;
+      border-radius: 0;
+      text-align: left;
+    }
+    .etape-btn .texte { flex: 1; min-width: 0; }
+    .num {
+      display: grid;
+      place-items: center;
+      width: 32px;
+      height: 32px;
+      flex-shrink: 0;
+      font-family: var(--mono);
+      font-size: 14px;
+      background: var(--fond);
+      border-radius: 50%;
+    }
+    .etape.cle .num { background: var(--encre); color: #FFFFFF; }
+    .etape.faite .num { background: var(--vert-fond); color: var(--vert); }
+
+    .doc-tete { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+    .doc-tete h3 { flex: 1; min-width: 0; font-size: 17px; line-height: 22px; }
+    .doc-dates { margin-top: 6px; font-size: 14px; color: var(--texte-2); }
+    .doc-err { margin-top: 8px; font-size: 14px; color: var(--rouge); word-break: break-word; }
+
+    .reglage { display: flex; align-items: center; gap: 4px; min-height: 52px; padding-top: 4px; padding-bottom: 4px; }
+    .reglage label { flex: 1; margin: 0; font-size: 16px; font-weight: 600; color: var(--encre); }
+    input.interrupteur {
       -webkit-appearance: none;
       appearance: none;
-      font-family: inherit;
-    }
-    select {
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%236b7280' d='M6 8L0 0h12z'/%3E%3C/svg%3E");
-      background-repeat: no-repeat;
-      background-position: right 14px center;
-      padding-right: 36px;
-    }
-    .row { display: flex; gap: 10px; }
-    .row > * { flex: 1; }
-    /* En flex, align-items:stretch + margin-bottom du bouton = hauteurs inégales
-       (le dernier bouton n'a pas de marge). Marge neutralisée dans une .row. */
-    .row button { margin-bottom: 0; }
-    button {
-      width: 100%;
-      padding: 15px;
-      font-size: 1rem;
-      font-weight: 600;
-      border: none;
-      border-radius: 11px;
-      background: #1a73e8;
-      color: white;
+      position: relative;
+      width: 52px;
+      height: 32px;
+      flex-shrink: 0;
+      background: var(--gris);
+      border-radius: 16px;
       cursor: pointer;
-      margin-bottom: 8px;
-      transition: transform 0.05s, background 0.1s;
-      font-family: inherit;
+      transition: background-color var(--t-rapide);
     }
-    button:last-child { margin-bottom: 0; }
-    button:active:not(:disabled) { transform: scale(0.98); background: #1557b0; }
-    button:disabled { background: #9ca3af; cursor: not-allowed; opacity: 0.6; }
-    button.secondary { background: #4b5563; }
-    button.secondary:active:not(:disabled) { background: #1f2937; }
-    button.accent { background: #059669; }
-    button.accent:active:not(:disabled) { background: #047857; }
-    /* Envoi DIRECT (irréversible) — ambre, distinct des actions sûres */
-    button.warn { background: #d97706; }
-    button.warn:active:not(:disabled) { background: #b45309; }
-    /* Quittance déjà envoyée ce mois — état "fait", discret */
-    button.done {
-      background: #eef2f7;
-      color: #4b5563;
-      border: 1px solid #d1d5db;
-    }
-    button.done:active:not(:disabled) { background: #e2e8f0; }
-    /* Étapes numérotées (onboarding) */
-    .step {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 8px;
-    }
-    .step:last-child { margin-bottom: 0; }
-    .step .num {
-      flex: 0 0 24px;
-      width: 24px; height: 24px;
+    input.interrupteur::after {
+      content: '';
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 26px;
+      height: 26px;
+      background: #FFFFFF;
       border-radius: 50%;
-      background: #1a73e8;
-      color: white;
-      font-size: 0.8rem;
-      font-weight: 700;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      box-shadow: 0 1px 3px rgba(20, 20, 20, 0.2);
+      transition: transform var(--t-rapide);
     }
-    .step button { margin-bottom: 0; }
-    .section-title {
-      font-size: 0.75rem;
-      text-transform: uppercase;
-      color: #9ca3af;
-      font-weight: 700;
-      margin: 0 0 14px;
-      letter-spacing: 0.6px;
-    }
-    .section-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin: 0 0 14px;
-    }
-    .section-head .section-title { margin: 0; flex: 1; }
-    button.help-btn {
-      flex: none;
-      width: 28px;
-      height: 28px;
-      padding: 0;
-      margin: 0;
-      border-radius: 50%;
-      background: #eef2f7;
-      color: #4b5563;
-      border: 1px solid #d1d5db;
-      font-size: 0.9rem;
-      font-weight: 700;
-      line-height: 1;
-    }
-    button.help-btn:active:not(:disabled) { background: #e2e8f0; transform: none; }
-    .row.align-end { align-items: flex-end; }
-    .row > .col-chambre { flex: 0 0 96px; }
-    .badges {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-top: 12px;
-    }
-    .badge {
-      font-size: 0.74rem;
-      font-weight: 700;
-      padding: 5px 10px;
-      border-radius: 999px;
-      letter-spacing: 0.2px;
-    }
-    .badge.ok { background: #dcfce7; color: #166534; }
-    .badge.no { background: #f3f4f6; color: #9ca3af; }
-    .hint { margin: 0 0 12px; font-size: 0.82rem; color: #6b7280; }
-    /* Récapitulatif de signature (avant confirmation) */
-    .recap {
-      background: #f8fafc;
-      border: 1px solid #e5e7eb;
-      border-radius: 10px;
-      padding: 12px 14px;
-      font-size: 0.85rem;
-      line-height: 1.5;
-      margin: 14px 0;
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-    .recap.blocked { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
-    .recap.warn-box { background: #fffbeb; border-color: #fde68a; color: #92400e; }
-    /* Une ligne d'état par document signable (bail, EDL entrée, EDL sortie) */
-    .sig-doc {
-      border: 1px solid #e5e7eb;
-      border-radius: 10px;
-      padding: 11px 13px;
-      margin: 10px 0;
-      background: #fff;
-    }
-    .sig-doc-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .sig-doc-nom { font-size: 0.9rem; font-weight: 600; color: #111827; }
-    .sig-pill {
-      flex: none;
-      font-size: 0.72rem;
-      font-weight: 700;
-      padding: 3px 9px;
-      border-radius: 999px;
-      white-space: nowrap;
-    }
-    .sig-pill.ok { background: #dcfce7; color: #166534; }
-    .sig-pill.no { background: #f3f4f6; color: #6b7280; }
-    .sig-pill.warn-b { background: #fef3c7; color: #92400e; }
-    .sig-pill.ko { background: #fee2e2; color: #991b1b; }
-    .sig-doc-info { margin-top: 6px; font-size: 0.78rem; color: #6b7280; }
-    .sig-doc-err { margin-top: 6px; font-size: 0.78rem; color: #b91c1c; }
-    .sig-doc-actions { display: flex; gap: 8px; margin-top: 10px; }
-    .sig-doc-actions button, .sig-doc-actions .btn-link { margin: 0; }
-    .btn-link {
-      display: block;
-      flex: 1;
-      text-align: center;
-      text-decoration: none;
-      padding: 13px 12px;
-      border-radius: 10px;
-      font-size: 0.9rem;
-      font-weight: 600;
-      background: #047857;
-      color: #fff;
-    }
-    .recap b { color: inherit; }
-    .checkline {
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      font-size: 0.85rem;
-      color: #374151;
-      margin: 12px 0 4px;
-    }
-    .checkline input { width: auto; margin: 0; }
-    .checkline label {
-      margin: 0;
-      font-size: 0.85rem;
-      text-transform: none;
-      letter-spacing: 0;
-      color: #374151;
-      font-weight: 500;
-    }
-    .divider {
-      border: none;
-      border-top: 1px solid #e5e7eb;
-      margin: 18px 0 16px;
-    }
-    .sub-title {
-      font-size: 0.85rem;
-      font-weight: 700;
-      color: #374151;
-      margin: 0 0 8px;
-    }
-    #status {
+    input.interrupteur:checked { background: var(--encre); }
+    input.interrupteur:checked::after { transform: translateX(20px); }
+    input.interrupteur:focus-visible { outline: 2px solid var(--encre); outline-offset: 2px; }
+
+    /* Onglets du dossier, en bas, à portée du pouce */
+    .onglets {
       position: fixed;
-      bottom: 0; left: 0; right: 0;
-      padding: 16px 20px;
-      background: #1f2937;
-      color: white;
-      font-size: 0.92rem;
-      transform: translateY(100%);
-      transition: transform 0.25s ease;
-      max-height: 70vh;
+      left: 12px;
+      right: 12px;
+      bottom: calc(12px + var(--bas));
+      z-index: 40;
+      display: flex;
+      gap: 4px;
+      max-width: 536px;
+      margin: 0 auto;
+      padding: 4px;
+      background: rgba(255, 255, 255, 0.94);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+      border-radius: 20px;
+      box-shadow: 0 6px 28px rgba(20, 20, 20, 0.14);
+    }
+    .onglet { flex: 1; min-height: 52px; padding: 8px; background: transparent; color: var(--texte-2); border-radius: 16px; }
+    .onglet[aria-selected=true] { background: var(--encre); color: #FFFFFF; }
+
+    /* Feuilles (aide, récapitulatif) */
+    .voile-feuille {
+      position: fixed;
+      inset: 0;
+      z-index: 70;
+      background: rgba(20, 20, 20, 0.36);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--t-defaut);
+    }
+    .voile-feuille.visible { opacity: 1; pointer-events: auto; }
+    .feuille {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 71;
+      max-width: 560px;
+      max-height: 86vh;
+      margin: 0 auto;
+      padding: 8px 20px calc(20px + var(--bas));
       overflow-y: auto;
-      white-space: pre-wrap;
-      z-index: 100;
-      box-shadow: 0 -4px 20px rgba(0,0,0,0.15);
-      padding-bottom: calc(16px + env(safe-area-inset-bottom));
+      background: var(--carte);
+      border-radius: 24px 24px 0 0;
+      transform: translateY(105%);
+      visibility: hidden;
+      transition: transform 260ms cubic-bezier(0.2, 0, 0, 1), visibility 0s linear 260ms;
     }
-    #status.visible { transform: translateY(0); }
-    #status.ok { background: #047857; }
-    #status.err { background: #b91c1c; }
-    #status.warn { background: #b45309; }
-    #status .close {
-      float: right;
-      background: rgba(255,255,255,0.25);
-      width: 30px; height: 30px;
-      border-radius: 50%;
-      text-align: center;
-      line-height: 30px;
-      cursor: pointer;
-      margin-left: 10px;
-      font-weight: bold;
-      font-size: 0.85rem;
+    .feuille.ouverte { transform: none; visibility: visible; transition: transform 260ms cubic-bezier(0.2, 0, 0, 1); }
+    .poignee { width: 40px; height: 4px; margin: 4px auto 18px; background: var(--filet); border-radius: 2px; }
+    .feuille h3 { font-size: 20px; line-height: 26px; margin-bottom: 10px; }
+    .feuille p { margin: 0; font-size: 16px; line-height: 24px; color: var(--texte-2); }
+    .feuille .boutons {
+      position: sticky;
+      bottom: calc(-20px - var(--bas));
+      margin: 12px -20px calc(-20px - var(--bas));
+      padding: 12px 20px calc(20px + var(--bas));
+      background: var(--carte);
+      box-shadow: 0 -1px 0 var(--filet);
     }
-    .spinner {
-      display: inline-block;
-      width: 14px; height: 14px;
-      border: 2px solid currentColor;
-      border-top-color: transparent;
-      border-radius: 50%;
-      animation: spin 0.7s linear infinite;
-      vertical-align: -2px;
-      margin-right: 8px;
+    .recap { margin: 0; }
+    .recap div { display: grid; grid-template-columns: 112px 1fr; gap: 12px; padding: 9px 0; border-top: 1px solid var(--filet); }
+    .recap div:first-child { border-top: 0; }
+    .recap dt { font-size: 14px; line-height: 22px; color: var(--texte-2); }
+    .recap dd { margin: 0; font-size: 15px; line-height: 22px; word-break: break-word; }
+    .recap .alerte dd { color: var(--ambre); white-space: pre-line; }
+    .recap .bloque dd { color: var(--rouge); white-space: pre-line; }
+
+    /* Message et voile de chargement */
+    .toast {
+      left: 16px;
+      right: 16px;
+      bottom: calc(16px + var(--bas));
+      max-width: 528px;
+      padding: 14px 12px 14px 18px;
+      font-size: 15px;
+      border: 0;
+      border-radius: 16px;
+      box-shadow: 0 6px 28px rgba(20, 20, 20, 0.16);
     }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    .loader-overlay {
-      position: fixed; inset: 0;
-      background: rgba(255,255,255,0.5);
-      display: none;
-      z-index: 50;
-    }
-    .loader-overlay.visible { display: block; }
+    body.avec-onglets .toast { bottom: calc(84px + var(--bas)); }
+    .toast.ok { box-shadow: inset 4px 0 0 var(--vert), 0 6px 28px rgba(20, 20, 20, 0.16); }
+    .toast.warn { box-shadow: inset 4px 0 0 var(--ambre), 0 6px 28px rgba(20, 20, 20, 0.16); }
+    .toast.err { box-shadow: inset 4px 0 0 var(--rouge), 0 6px 28px rgba(20, 20, 20, 0.16); }
+    .toast button { min-height: 32px; width: 32px; background: transparent; }
+    .voile { position: fixed; inset: 0; z-index: 50; display: none; background: rgba(241, 240, 236, 0.4); }
+    .voile.visible { display: block; }
+
+    /* Panneau latéral du Sheet : même page, gabarit resserré */
+    body.panneau { padding-left: 10px; padding-right: 10px; }
+    body.panneau .entete { padding-top: 8px; }
+    body.panneau .entete h1 { font-size: 24px; line-height: 30px; }
+    body.panneau .barre-ecran { margin: 0 -10px; padding: 8px 10px; }
+    body.panneau .onglets { left: 8px; right: 8px; }
   </style>
 </head>
-<body>
-  <div class="topbar">
-    <h1>🏠 Gestion Locataires</h1>
-    <button class="refresh" id="refresh" onclick="refresh()" title="Recharger">↻</button>
-  </div>
+<body data-contexte="<?= contexte ?>">
+<div class="app">
 
-  <!-- 1. Action mensuelle : quittance 1 clic (envoi direct) -->
-  <div class="card">
-    <div class="section-head">
-      <div class="section-title">Quittance 1 clic — colocataires actifs</div>
-      <button type="button" class="help-btn" id="hint-envoi-btn" aria-expanded="false"
-              aria-controls="hint-envoi" onclick="togglePanneau('hint-envoi')"
-              title="Envoi direct">?</button>
+  <!-- Accueil : quittances en un clic, puis dossiers -->
+  <section class="ecran" id="ecran-accueil">
+    <header class="entete">
+      <div class="entete-ligne">
+        <h1>Quittances</h1>
+        <button type="button" class="i" data-aide="quittances" aria-label="Aide"></button>
+        <span class="espace"></span>
+        <button type="button" class="icone ligne-active" hidden onclick="allerLigneActive(false)" aria-label="Ligne active du Sheet">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="19" cy="17" r="2" fill="currentColor"/></svg>
+        </button>
+        <button type="button" class="icone" id="refresh" onclick="refresh()" aria-label="Recharger">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.1-5M19 4v4h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div class="mois-ligne">
+        <span class="puce-mois mono" id="q-mois"></span>
+        <span class="progression" id="q-progression" hidden>
+          <span class="piste"><span id="q-piste"></span></span>
+          <span class="mono" id="q-compteur"></span>
+        </span>
+      </div>
+    </header>
+
+    <div id="q-cartes"><div class="carte vide"><span class="spinner"></span></div></div>
+
+    <div class="titre-section">
+      <h2>Dossiers</h2>
+      <button type="button" class="i" data-aide="dossiers" aria-label="Aide"></button>
     </div>
-    <p class="hint" id="hint-envoi" hidden>
-      Envoi <strong>direct</strong> (sans brouillon), à cliquer dès réception du virement.
-    </p>
-    <p class="hint" id="mois-cible-hint" style="color:#1a73e8;font-weight:600;">Chargement…</p>
-    <div id="actifs-list">
-      <p style="margin:0;color:#9ca3af;font-size:0.85rem;">Chargement…</p>
+    <div class="liste" id="liste-dossiers"></div>
+
+    <div class="tuiles">
+      <button type="button" class="tuile" onclick="naviguer('autre-mois')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3.5 10h17M8 3v4M16 3v4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <span>Autre mois</span>
+      </button>
+      <button type="button" class="tuile" onclick="naviguer('candidat')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3 20c0-3.9 3.1-6 7-6s7 2.1 7 6M19 8v6M16 11h6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <span>Nouveau candidat</span>
+      </button>
     </div>
-    <button type="button" class="secondary" id="autre-mois-btn" style="margin-top:14px;"
-            aria-expanded="false" aria-controls="autre-mois"
-            onclick="togglePanneau('autre-mois')">Quittance d'un autre mois</button>
-    <div id="autre-mois" hidden>
-      <hr class="divider">
-      <p class="hint">
-        Rattrapage d'un mois passé : génère le PDF et un <strong>brouillon</strong> Gmail
-        (pas d'envoi automatique).
-      </p>
-      <label for="q-tenant">Colocataire</label>
-      <select id="q-tenant" onchange="updateBadges()"><option>Chargement…</option></select>
-      <div class="badges" id="badges-quittance"></div>
-      <div class="row" style="margin:14px 0;">
+  </section>
+
+  <!-- Dossier d'un locataire -->
+  <section class="ecran" id="ecran-dossier" hidden>
+    <header class="barre-ecran">
+      <button type="button" class="icone" onclick="retour()" aria-label="Retour">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <h1>Dossier</h1>
+      <button type="button" class="icone ligne-active" hidden onclick="allerLigneActive(false)" aria-label="Ligne active du Sheet">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="19" cy="17" r="2" fill="currentColor"/></svg>
+      </button>
+    </header>
+
+    <div class="carte">
+      <div class="identite">
+        <span class="pastille"><small>CH</small><b id="d-chambre"></b></span>
+        <h2 id="d-nom"></h2>
+      </div>
+      <div class="puces" id="d-puces"></div>
+    </div>
+
+    <div id="vue-entree" role="tabpanel">
+      <div class="vue-tete">
+        <h2>Entrée</h2>
+        <button type="button" class="i" data-aide="entree" aria-label="Aide"></button>
+      </div>
+      <div class="etapes">
+        <div class="etape" id="et-pieces">
+          <button type="button" class="etape-btn" onclick="run('webDemandePieces', argsDossier, 'Création du brouillon…')">
+            <span class="num">1</span><span class="texte">Demander les pièces</span>
+          </button>
+          <button type="button" class="i" data-aide="pieces" aria-label="Aide"></button>
+        </div>
+        <div class="etape" id="et-documents">
+          <button type="button" class="etape-btn" onclick="genBailEdl()">
+            <span class="num">2</span><span class="texte">Générer bail + EDL</span>
+          </button>
+          <button type="button" class="i" data-aide="bailEdl" aria-label="Aide"></button>
+        </div>
+        <div class="etape" id="et-dossier">
+          <button type="button" class="etape-btn" onclick="confirmRun('Créer le brouillon du dossier de location (bail, EDL et documents communs) ?', 'webEnvoyerDossier', argsDossier, 'Création du brouillon dossier…')">
+            <span class="num">3</span><span class="texte">Envoyer le dossier</span>
+          </button>
+          <button type="button" class="i" data-aide="dossier" aria-label="Aide"></button>
+        </div>
+        <div class="etape" id="et-attestation">
+          <button type="button" class="etape-btn" onclick="run('webEnvoyerAttestationAssurance', argsDossier, 'Génération de l\'attestation…')">
+            <span class="num">4</span><span class="texte">Attestation d'assurance</span>
+          </button>
+          <button type="button" class="i" data-aide="attestation" aria-label="Aide"></button>
+        </div>
+      </div>
+
+      <div class="carte" id="carte-regen">
+        <div class="carte-tete">
+          <h3>Régénérer</h3>
+          <button type="button" class="i" data-aide="regen" aria-label="Aide"></button>
+        </div>
+        <div class="boutons deux">
+          <button type="button" class="b-secondaire" onclick="genBail()">Bail</button>
+          <button type="button" class="b-secondaire" onclick="genEdl()">État des lieux</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="vue-signature" role="tabpanel" hidden>
+      <div class="vue-tete">
+        <h2>Signature</h2>
+        <button type="button" class="i" data-aide="signature" aria-label="Aide"></button>
+      </div>
+      <div class="puces" id="sig-alertes" style="margin: -4px 0 12px"></div>
+      <div id="sig-etat"></div>
+
+      <div class="carte" id="carte-enveloppe" hidden>
+        <div class="carte-tete">
+          <h3>Bail + EDL d'entrée</h3>
+          <button type="button" class="i" data-aide="enveloppe" aria-label="Aide"></button>
+        </div>
+        <div class="boutons">
+          <button type="button" class="b-secondaire large" onclick="sigPreparer('BAIL_ET_EDL_ENTREE')">Envoyer ensemble</button>
+        </div>
+      </div>
+
+      <div class="carte reglage">
+        <label for="sig-dryrun">Mode test</label>
+        <button type="button" class="i" data-aide="dryrun" aria-label="Aide"></button>
+        <input type="checkbox" class="interrupteur" id="sig-dryrun" role="switch" onchange="sigReset()">
+      </div>
+      <button type="button" class="b-texte large" onclick="sigActualiser()">Actualiser les statuts</button>
+    </div>
+
+    <div id="vue-sortie" role="tabpanel" hidden>
+      <div class="vue-tete">
+        <h2>Sortie</h2>
+        <button type="button" class="i" data-aide="sortie" aria-label="Aide"></button>
+      </div>
+      <div class="etapes">
+        <div class="etape" id="et-preavis">
+          <button type="button" class="etape-btn" onclick="repondrePreavis()">
+            <span class="num">1</span><span class="texte">Répondre au préavis</span>
+          </button>
+        </div>
+        <div class="etape">
+          <button type="button" class="etape-btn" onclick="envoyerEdlAmi()">
+            <span class="num">2</span><span class="texte">Lien de l'EDL à l'ami</span>
+          </button>
+          <button type="button" class="i" data-aide="edlAmi" aria-label="Aide"></button>
+        </div>
+        <div class="etape" id="et-sortie-signature">
+          <button type="button" class="etape-btn" onclick="choisirOnglet('signature', true)">
+            <span class="num">3</span><span class="texte">Signature de l'EDL de sortie</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <nav class="onglets" role="tablist" aria-label="Étapes du dossier">
+      <button type="button" class="onglet" role="tab" id="tab-entree" aria-selected="true" onclick="choisirOnglet('entree', true)">Entrée</button>
+      <button type="button" class="onglet" role="tab" id="tab-signature" aria-selected="false" onclick="choisirOnglet('signature', true)">Signature</button>
+      <button type="button" class="onglet" role="tab" id="tab-sortie" aria-selected="false" onclick="choisirOnglet('sortie', true)">Sortie</button>
+    </nav>
+  </section>
+
+  <!-- Quittance d'un autre mois -->
+  <section class="ecran" id="ecran-autre-mois" hidden>
+    <header class="barre-ecran">
+      <button type="button" class="icone" onclick="retour()" aria-label="Retour">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <h1>Autre mois</h1>
+      <button type="button" class="i" data-aide="autreMois" aria-label="Aide"></button>
+    </header>
+    <div class="carte">
+      <div class="champ">
+        <label for="q-tenant">Colocataire</label>
+        <select id="q-tenant" onchange="majQuittanceAutreMois()"></select>
+        <div class="puces" id="etats-quittance"></div>
+      </div>
+      <div class="grille champ">
         <div>
           <label for="mois">Mois</label>
           <select id="mois"></select>
@@ -371,806 +595,1023 @@
           <input id="annee" type="number" min="2020" max="2099" inputmode="numeric">
         </div>
       </div>
-      <button onclick="genQuittanceMoisChoisi()">🧾 Générer la quittance + brouillon</button>
-      <p class="hint" style="margin:12px 0 0;">
-        Seuls les colocataires cochés « Actif » (colonne A du Sheet) apparaissent ici.
-      </p>
+      <button type="button" class="b-principal large" onclick="genQuittanceMoisChoisi()">Générer + brouillon</button>
     </div>
-  </div>
+  </section>
 
-  <!-- 2. Signature électronique (Documenso) — dossier du locataire -->
-  <div class="card">
-    <div class="section-title">Signature électronique</div>
-    <p class="hint">
-      Le <strong>bailleur signe d'abord</strong>, le locataire ensuite.
-      Parcours habituel : le bail avant l'arrivée, l'état des lieux d'entrée le jour J.
-    </p>
-    <p class="hint" id="sig-meta" style="color:#1a73e8;font-weight:600;">Chargement…</p>
-
-    <label for="sig-tenant">Locataire</label>
-    <select id="sig-tenant" onchange="sigChangerLocataire()"><option>Chargement…</option></select>
-    <div class="badges" id="badges-signature" style="margin:12px 0 4px;"></div>
-
-    <!-- Une ligne d'état par document : bail, EDL entrée, EDL sortie -->
-    <div id="sig-etat"><p class="hint">Sélectionnez un locataire.</p></div>
-
-    <hr class="divider">
-
-    <p class="sub-title">Bail + état des lieux d'entrée</p>
-    <p class="hint">
-      Uniquement si tout est signé le même jour : une seule enveloppe pour les deux documents.
-      « Bail + état des lieux » désigne toujours l'état des lieux d'<strong>entrée</strong>.
-    </p>
-    <button class="secondary" onclick="sigPreparer('BAIL_ET_EDL_ENTREE')">✍️ Envoyer bail + EDL d'entrée</button>
-
-    <div class="checkline">
-      <input type="checkbox" id="sig-dryrun" onchange="sigReset()">
-      <label for="sig-dryrun">Mode test (DRY_RUN) — génère les PDF, n'envoie rien</label>
-    </div>
-
-    <div id="sig-recap"></div>
-    <button class="warn" id="sig-confirm" disabled onclick="sigConfirmer()">✍️ Confirmer l'envoi</button>
-
-    <hr class="divider">
-    <button class="secondary" onclick="sigActualiser()">🔄 Actualiser les statuts</button>
-    <p class="hint" style="margin:12px 0 0;">
-      Le suivi tourne aussi tout seul chaque heure (déclencheur <code>triggerSuiviSignatures</code>) :
-      dès que les deux signatures sont posées, les PDF signés sont archivés dans Drive.
-    </p>
-  </div>
-
-  <!-- 3. Onboarding nouveau locataire : candidat sans ligne + étapes 1 à 4 -->
-  <div class="card">
-    <div class="section-title">Nouveau locataire</div>
-
-    <p class="sub-title">Avant la ligne dans le Sheet</p>
-    <p class="hint">
-      Candidat sans ligne dans le Google Sheet : saisissez son email, le brouillon Gmail
-      de demande de pièces est créé.
-    </p>
-    <label for="cand-email">Email du candidat</label>
-    <input id="cand-email" type="email" inputmode="email" autocapitalize="off"
-           autocorrect="off" spellcheck="false" placeholder="prenom.nom@email.com">
-    <div class="row align-end" style="margin-top:12px;">
-      <div>
-        <label for="cand-nom">Nom Prénom (optionnel)</label>
-        <input id="cand-nom" type="text" placeholder="DUPONT Marie">
+  <!-- Candidat sans ligne dans le Sheet -->
+  <section class="ecran" id="ecran-candidat" hidden>
+    <header class="barre-ecran">
+      <button type="button" class="icone" onclick="retour()" aria-label="Retour">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <h1>Nouveau candidat</h1>
+      <button type="button" class="i" data-aide="candidat" aria-label="Aide"></button>
+    </header>
+    <div class="carte">
+      <div class="champ">
+        <label for="cand-email">Email</label>
+        <input id="cand-email" type="email" inputmode="email" autocapitalize="off" autocorrect="off" spellcheck="false">
       </div>
-      <div class="col-chambre">
-        <label for="cand-chambre">Chambre (opt.)</label>
+      <div class="champ">
+        <label for="cand-nom">NOM Prénom</label>
+        <input id="cand-nom" type="text" autocapitalize="words">
+      </div>
+      <div class="champ">
+        <label for="cand-chambre">Chambre</label>
         <select id="cand-chambre">
-          <option value="">—</option>
+          <option value=""></option>
           <option value="1">1</option>
           <option value="2">2</option>
           <option value="3">3</option>
         </select>
       </div>
+      <button type="button" class="b-principal large" onclick="demandePiecesLibre()">Demander les pièces</button>
     </div>
-    <button class="secondary" style="margin-top:14px;" onclick="demandePiecesLibre()">📧 Demander les pièces</button>
+  </section>
+</div>
 
-    <hr class="divider">
+<!-- Feuilles du bas -->
+<div class="voile-feuille" id="voile-feuille" onclick="fermerFeuilles()"></div>
 
-    <p class="sub-title">Étapes — locataire présent dans le Sheet</p>
-    <label for="tenant-onboard">Locataire (tous, actifs ou non)</label>
-    <select id="tenant-onboard" onchange="updateOnboardBadges()"><option>Chargement…</option></select>
-    <div class="badges" id="badges-onboard" style="margin:12px 0 16px;"></div>
-    <div class="step">
-      <div class="num">1</div>
-      <button class="secondary" onclick="run('webDemandePieces', argsTOnboard, 'Création du brouillon…')">📧 Demander les pièces</button>
-    </div>
-    <div class="step">
-      <div class="num">2</div>
-      <button class="accent" onclick="genBailEdl()">📄 Générer Bail + EDL</button>
-    </div>
-    <div class="step">
-      <div class="num">3</div>
-      <button class="secondary" onclick="confirmRun('Envoyer le dossier de location (bail + EDL + docs communs) ?', 'webEnvoyerDossier', argsTOnboard, 'Création du brouillon dossier…')">📧 Envoyer le dossier</button>
-    </div>
-    <div class="step">
-      <div class="num">4</div>
-      <button class="secondary" onclick="run('webEnvoyerAttestationAssurance', argsTOnboard, 'Génération attestation…')">🛡️ Attestation d'assurance</button>
-    </div>
-    <p class="hint" style="margin:12px 0 0;">
-      Bail / EDL séparés (régénération) :
-    </p>
-    <div class="row" style="margin-top:8px;">
-      <button onclick="genBail()">📄 Bail</button>
-      <button onclick="genEdl()">📄 EDL</button>
-    </div>
+<div class="feuille" id="feuille-aide" role="dialog" aria-modal="true" aria-labelledby="aide-titre">
+  <div class="poignee"></div>
+  <h3 id="aide-titre"></h3>
+  <p id="aide-texte"></p>
+  <div class="boutons">
+    <button type="button" class="b-secondaire large" onclick="fermerFeuilles()">OK</button>
   </div>
+</div>
 
-  <div class="loader-overlay" id="loader"></div>
-  <div id="status"><span class="close" onclick="hideStatus()">✕</span><span id="status-text"></span></div>
+<div class="feuille" id="feuille-recap" role="dialog" aria-modal="true" aria-labelledby="recap-titre">
+  <div class="poignee"></div>
+  <h3 id="recap-titre">Récapitulatif</h3>
+  <dl class="recap" id="recap"></dl>
+  <div class="boutons">
+    <button type="button" class="b-principal large" id="sig-confirm" disabled hidden onclick="sigConfirmer()">Confirmer l'envoi</button>
+    <button type="button" class="b-texte large" onclick="fermerFeuilles()">Fermer</button>
+  </div>
+</div>
 
-  <script>
-    var MOIS = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
-    var TENANTS = [];
-    // Mois visé par la quittance 1 clic — calculé par le SERVEUR
-    // (getMoisQuittanceCible) : mois suivant à partir du 25, mois en cours avant.
-    var MOIS_CIBLE = null;
-    // Signature : métadonnées serveur + récapitulatif validé.
-    // SIG_PRET n'est renseigné qu'après un « Vérifier et récapituler » sans
-    // blocage — l'envoi est refusé tant qu'il est nul (garde-fou côté client,
-    // doublé par preflightSignature côté serveur).
-    var SIG_META = null;
-    var SIG_PRET = null;
-    // État des trois documents (bail, EDL entrée, EDL sortie) du locataire
-    // sélectionné, tel que renvoyé par webGetSignatureEtat.
-    var SIG_ETAT = null;
+<div class="voile" id="loader"></div>
+<div class="toast" id="status" role="status" aria-live="polite">
+  <span class="texte" id="status-text"></span>
+  <button type="button" onclick="hideStatus()" aria-label="Fermer">
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.5"/></svg>
+  </button>
+</div>
 
-    // MOIS_FR est en minuscules côté serveur ("juillet 2026") — on capitalise
-    // pour l'affichage uniquement, jamais pour une comparaison.
-    function cap(s) {
-      return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
-    }
+<script>
+  var MOIS = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
+  var CONTEXTE = document.body.getAttribute('data-contexte') || 'webapp';
+  var TENANTS = [];
+  // Mois visé par la quittance 1 clic, calculé par le SERVEUR
+  // (getMoisQuittanceCible) : mois suivant à partir du 25, mois en cours avant.
+  var MOIS_CIBLE = null;
+  // SIG_PRET n'est renseigné qu'après un récapitulatif sans blocage : l'envoi
+  // est refusé tant qu'il est nul (doublé par preflightSignature côté serveur).
+  var SIG_META = null;
+  var SIG_PRET = null;
+  // État des trois documents (bail, EDL entrée, EDL sortie) du locataire
+  // affiché, tel que renvoyé par webGetSignatureEtat.
+  var SIG_ETAT = null;
+  // Dossier affiché. Le nom sert à le retrouver si les lignes du Sheet ont
+  // bougé entre deux chargements (tri, insertion).
+  var DOSSIER = null;
+  var ECRAN = 'accueil';
+  // L'onglet suit l'avancement du locataire tant que l'utilisateur n'en a
+  // pas choisi un lui-même.
+  var ONGLET = 'entree';
+  var ONGLET_AUTO = true;
+  var ANCIENS_OUVERTS = false;
+  var SCROLL_ACCUEIL = 0;
+  var MINUTEUR_STATUT = null;
 
-    function moisCibleLabel() {
-      if (MOIS_CIBLE && MOIS_CIBLE.label) return cap(MOIS_CIBLE.label);
-      var d = new Date();                       // repli avant chargement du meta
-      return MOIS[d.getMonth()] + ' ' + d.getFullYear();
-    }
+  var AIDES = {
+    quittances: ['Quittances', 'Envoi direct par email, sans brouillon, dès réception du virement. À partir du 25, le mois suivant est visé. « Envoyée » : quittance déjà enregistrée pour ce locataire ce mois-ci ; « Renvoyer » la renvoie quand même.'],
+    dossiers: ['Dossiers', 'Un dossier par locataire : entrée, signature électronique, sortie. Les locataires partis (case Actif décochée et date de fin renseignée) sont regroupés dans « Anciens locataires ».'],
+    autreMois: ['Autre mois', 'Rattrapage : PDF et brouillon Gmail, rien n\'est envoyé. Colocataires actifs uniquement.'],
+    candidat: ['Nouveau candidat', 'Pas encore de ligne dans le Sheet : brouillon Gmail de demande des pièces justificatives. Nom et chambre sont facultatifs.'],
+    entree: ['Entrée', 'Dans l\'ordre : pièces justificatives, bail et état des lieux, dossier de location, attestation d\'assurance. Chaque email est créé en brouillon, à relire dans Gmail.'],
+    pieces: ['Demander les pièces', 'Brouillon Gmail sans pièce jointe : pièce d\'identité, contrat de travail, fiches de paie, garant ou Visale.'],
+    bailEdl: ['Générer bail + EDL', 'Génère seulement ce qui manque : un document déjà généré est conservé.'],
+    dossier: ['Envoyer le dossier', 'Brouillon Gmail avec le bail, l\'état des lieux et les documents communs en pièces jointes. 1er loyer et assurance doivent être renseignés dans le Sheet.'],
+    attestation: ['Attestation d\'assurance', 'PDF rangé dans le dossier Drive du locataire et brouillon Gmail. Email et assurance doivent être renseignés.'],
+    regen: ['Régénérer', 'Repart du modèle : le PDF et le Google Doc de travail sont remplacés, les saisies manuelles sont perdues. Une confirmation supplémentaire est demandée si le document est rattaché à une signature.'],
+    signature: ['Signature', 'Documenso : le bailleur signe d\'abord, le locataire ensuite. Les statuts sont suivis chaque heure et les PDF signés archivés dans Drive. Chaque envoi affiche d\'abord un récapitulatif à confirmer.'],
+    alertes: ['Réglages de la signature', 'Token absent : propriété de script DOCUMENSO_API_TOKEN. Suivi horaire absent : menu Réglages, Installer les déclencheurs automatiques ; sans lui, actualisez les statuts à la main. Mode test forcé : aucun envoi réel.'],
+    enveloppe: ['Bail + EDL d\'entrée', 'Les deux documents dans une seule enveloppe Documenso : un seul document décompté du quota.'],
+    dryrun: ['Mode test', 'Génère les PDF et vérifie les marqueurs, sans rien envoyer à Documenso.'],
+    sortie: ['Sortie', 'Ordre conseillé : réponse au préavis, état des lieux de sortie, dernière quittance, puis décocher Actif dans le Sheet. Date_Fin doit être renseignée.'],
+    edlAmi: ['Lien de l\'EDL à l\'ami', 'Brouillon avec le lien du Google Doc de l\'état des lieux. Partagez le Doc avec l\'ami avant l\'envoi, et ne régénérez pas l\'EDL : ses constats seraient effacés.']
+  };
 
-    // Affiche ou masque un panneau (aide « ? », quittance d'un autre mois)
-    // et aligne aria-expanded du bouton qui le commande.
-    function togglePanneau(id) {
-      var panel = document.getElementById(id);
-      panel.hidden = !panel.hidden;
-      var btn = document.querySelector('[aria-controls="' + id + '"]');
-      if (btn) btn.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true');
-    }
+  if (CONTEXTE === 'panneau') document.body.classList.add('panneau');
 
-    // --- Sélecteur onboarding : tous les locataires (dont non actifs) ---
-    function tOnboard() {
-      var row = parseInt(document.getElementById('tenant-onboard').value, 10);
-      if (!row) throw new Error('Sélectionnez un locataire.');
-      return row;
-    }
-    function argsTOnboard() { return [tOnboard()]; }
+  // MOIS_FR est en minuscules côté serveur ("juillet 2026") : capitalisation
+  // pour l'affichage uniquement, jamais pour une comparaison.
+  function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
 
-    function tenantByRow(row) {
-      for (var i = 0; i < TENANTS.length; i++) {
-        if (TENANTS[i].row === row) return TENANTS[i];
-      }
-      return null;
-    }
-    function getSelectedTenant() {
-      return tenantByRow(parseInt(document.getElementById('q-tenant').value, 10));
-    }
-    function getOnboardTenant() {
-      return tenantByRow(parseInt(document.getElementById('tenant-onboard').value, 10));
-    }
-    function getSignatureTenant() {
-      return tenantByRow(parseInt(document.getElementById('sig-tenant').value, 10));
-    }
+  function moisCibleLabel() {
+    if (MOIS_CIBLE && MOIS_CIBLE.label) return cap(MOIS_CIBLE.label);
+    var d = new Date();
+    return MOIS[d.getMonth()] + ' ' + d.getFullYear();
+  }
 
-    function showStatus(text, kind) {
-      var el = document.getElementById('status');
-      document.getElementById('status-text').textContent = text;
-      el.classList.remove('ok', 'err', 'warn');
-      if (kind) el.classList.add(kind);
-      el.classList.add('visible');
-    }
-    function showLoading(label) {
-      var el = document.getElementById('status');
-      document.getElementById('status-text').innerHTML = '<span class="spinner"></span>' + label;
-      el.classList.remove('ok', 'err', 'warn');
-      el.classList.add('visible');
-    }
-    function hideStatus() { document.getElementById('status').classList.remove('visible'); }
+  function escapeHtml(s) {
+    return String(s === null || s === undefined ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
 
-    function setLoading(loading) {
-      document.querySelectorAll('button').forEach(function(b) { b.disabled = loading; });
-      document.getElementById('loader').classList.toggle('visible', loading);
-    }
+  function el(tag, cls, texte) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (texte !== undefined && texte !== null) n.textContent = texte;
+    return n;
+  }
 
-    // run(fn, getArgs, label, getArgsConfirme)
-    // Exécute une action serveur puis rafraîchit l'état. Si le serveur répond
-    // { ok:false, confirmationRequise:true }, l'action est rejouée avec les
-    // arguments de confirmation — seulement si l'utilisateur accepte.
-    function run(fn, getArgs, label, getArgsConfirme) {
-      var args;
-      try { args = getArgs(); } catch (e) { showStatus('⚠️ ' + e.message, 'err'); return; }
-      showLoading(label);
-      setLoading(true);
-      google.script.run
-        .withSuccessHandler(function(res) {
-          setLoading(false);
-          if (res && res.ok === false && res.confirmationRequise) {
-            showStatus(res.message, 'warn');
-            if (getArgsConfirme && confirm(res.message + '\n\nContinuer quand même ?')) {
-              run(fn, getArgsConfirme, label);
-              return;
-            }
-            loadTenants();
-            return;
-          }
-          showStatus(res.message, res && res.ok === false ? 'err' : 'ok');
-          loadTenants();   // rafraîchit badges + état quittances après action
-        })
-        .withFailureHandler(function(err) {
-          setLoading(false);
-          showStatus('❌ ' + (err && err.message ? err.message : err), 'err');
-        })
-        [fn].apply(google.script.run, args);
-    }
+  function pastille(chambre) {
+    var p = el('span', 'pastille');
+    p.appendChild(el('small', '', 'CH'));
+    p.appendChild(el('b', '', String(chambre || '?')));
+    return p;
+  }
 
-    function confirmRun(msg, fn, getArgs, label) {
-      if (!confirm(msg)) return;
-      run(fn, getArgs, label);
-    }
+  var SVG_FLECHE = '<svg class="fleche" viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5L13 10l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-    // --- Génération documents avec garde anti-régénération (sélecteur onboarding) ---
-    // Régénérer recopie le modèle : le PDF *et* le Google Doc de travail sont
-    // remplacés. Le serveur ajoute une seconde confirmation si ce document est
-    // rattaché à une signature électronique.
-    function genBail() {
-      var tn = getOnboardTenant();
-      if (!tn) { showStatus('⚠️ Sélectionnez un locataire.', 'err'); return; }
-      if (tn.bail && !confirm('Bail déjà généré pour ' + tn.nom + '.\n\n' +
-          'Régénérer écrase le PDF ET le Google Doc de travail : les modifications ' +
-          'faites à la main dans le document seront perdues.\n\nContinuer ?')) return;
-      run('webGenererBail',
-          function(){ return [tn.row, tn.bail, false]; },
-          'Génération du bail…',
-          function(){ return [tn.row, tn.bail, true]; });
-    }
-    function genEdl() {
-      var tn = getOnboardTenant();
-      if (!tn) { showStatus('⚠️ Sélectionnez un locataire.', 'err'); return; }
-      if (tn.edl && !confirm('EDL déjà généré pour ' + tn.nom + '.\n\n' +
-          'Régénérer écrase le PDF ET le Google Doc de travail : les constats et ' +
-          'relevés saisis à la main (entrée comme sortie) seront perdus.\n\nContinuer ?')) return;
-      run('webGenererEDL',
-          function(){ return [tn.row, tn.edl, false]; },
-          'Génération de l\'EDL…',
-          function(){ return [tn.row, tn.edl, true]; });
-    }
-    // Bail + EDL : génère seulement le manquant (force=false), conserve l'existant.
-    function genBailEdl() {
-      var tn = getOnboardTenant();
-      if (!tn) { showStatus('⚠️ Sélectionnez un locataire.', 'err'); return; }
-      run('webGenererBailEtEDL',
-          function(){ return [tn.row, false, false]; },
-          'Génération bail + EDL…',
-          function(){ return [tn.row, false, true]; });
-    }
+  // --- Navigation ---------------------------------------------------------
+  // Web app : google.script.history relie le bouton « retour » du téléphone
+  // aux écrans. Indisponible dans le panneau latéral et l'aperçu hors ligne.
 
-    // Quittance d'un mois choisi (rattrapage) → PDF + brouillon Gmail
-    function genQuittanceMoisChoisi() {
-      var tn = getSelectedTenant();
-      if (!tn) { showStatus('⚠️ Sélectionnez un colocataire actif.', 'err'); return; }
-      var mois = parseInt(document.getElementById('mois').value, 10);
-      var annee = parseInt(document.getElementById('annee').value, 10);
-      if (isNaN(mois) || isNaN(annee)) { showStatus('⚠️ Mois ou année invalide.', 'err'); return; }
-      confirmRun(
-        'Quittance de ' + MOIS[mois - 1] + ' ' + annee + '\npour ' + tn.nom + ' (Ch.' + tn.chambre + ') ?\n\n'
-          + 'PDF généré + brouillon Gmail (pas d\'envoi).',
-        'webGenererQuittance',
-        function() { return [tn.row, mois, annee]; },
-        'Génération de la quittance…'
-      );
-    }
+  var HISTO = null;
+  try {
+    if (CONTEXTE === 'webapp' && google.script.history) HISTO = google.script.history;
+  } catch (e) { HISTO = null; }
 
-    // Brouillon "pièces" pour un candidat sans ligne dans le Sheet
-    function demandePiecesLibre() {
-      var email = document.getElementById('cand-email').value.trim();
-      if (!email) { showStatus('⚠️ Saisissez l\'email du candidat.', 'err'); return; }
-      var nom = document.getElementById('cand-nom').value.trim();
-      var chambre = document.getElementById('cand-chambre').value;
-      run('webDemandePiecesLibre',
-          function(){ return [email, nom, chambre]; },
-          'Création du brouillon pour ' + email + '…');
-    }
-
-    function badge(ok, label) {
-      return '<span class="badge ' + (ok ? 'ok' : 'no') + '">'
-        + (ok ? '✓ ' : '✗ ') + label + '</span>';
-    }
-
-    function updateBadges() {
-      var box = document.getElementById('badges-quittance');
-      var tn = getSelectedTenant();
-      if (!tn) { box.innerHTML = ''; return; }
-      // Badges utiles ici : destinataire dispo + état de la quittance du mois
-      // cible (celle des boutons 1 clic), pour éviter un doublon involontaire.
-      box.innerHTML =
-        badge(!!tn.email, 'Email') +
-        badge(tn.quittanceMois, 'Quittance ' + moisCibleLabel().split(' ')[0]);
-    }
-
-    function updateOnboardBadges() {
-      var box = document.getElementById('badges-onboard');
-      var tn = getOnboardTenant();
-      if (!tn) { box.innerHTML = ''; return; }
-      box.innerHTML =
-        badge(tn.actif, 'Actif') +
-        badge(tn.bail, 'Bail') +
-        badge(tn.edl, 'EDL') +
-        badge(!!tn.email, 'Email');
-    }
-
-    // --- Signature électronique ------------------------------------------
-
-    function updateSignatureBadges() {
-      var box = document.getElementById('badges-signature');
-      var tn = getSignatureTenant();
-      if (!tn) { box.innerHTML = ''; return; }
-      box.innerHTML =
-        badge(tn.bail, 'Bail généré') +
-        badge(tn.edl, 'EDL généré') +
-        badge(!!tn.email, 'Email');
-    }
-
-    // Toute modification du contexte invalide le récapitulatif : on n'envoie
-    // jamais une campagne qui n'a pas été vérifiée telle quelle.
-    function sigReset() {
-      SIG_PRET = null;
-      var box = document.getElementById('sig-recap');
-      box.innerHTML = '';
-      box.className = '';
-      syncSignatureUI();
-    }
-
-    function sigChangerLocataire() {
-      sigReset();
-      updateSignatureBadges();
-      loadSignatureEtat();
-    }
-
-    // setLoading(false) réactive TOUS les boutons : on réapplique l'état réel
-    // du bouton de confirmation après chaque action.
-    function syncSignatureUI() {
-      var btn = document.getElementById('sig-confirm');
-      if (!btn) return;
-      var pret = !!SIG_PRET;
-      btn.disabled = !pret;
-      btn.className = pret && SIG_PRET.dryRun ? 'secondary' : 'warn';
-      btn.textContent = !pret ? '✍️ Confirmer l\'envoi'
-                       : SIG_PRET.dryRun ? '🧪 Lancer le test (aucun envoi)'
-                       : '✍️ Confirmer l\'envoi — ' + SIG_PRET.recap.campagneLibelle;
-    }
-
-    // --- Les trois lignes d'état : bail, EDL entrée, EDL sortie ------------
-
-    var SIG_CLASSES = {
-      NON_ENVOYE: 'no', DRAFT: 'no', PREPARING: 'no',
-      AWAITING_BAILLEUR: 'warn-b', AWAITING_LOCATAIRE: 'warn-b',
-      COMPLETED: 'ok', REJECTED: 'ko', CANCELLED: 'no', ERROR: 'ko'
-    };
-
-    function loadSignatureEtat() {
-      var tn = getSignatureTenant();
-      var box = document.getElementById('sig-etat');
-      if (!tn) { box.innerHTML = '<p class="hint">Sélectionnez un locataire.</p>'; return; }
-      box.innerHTML = '<p class="hint">Chargement de l\'état…</p>';
-
-      google.script.run
-        .withSuccessHandler(function(etat) { SIG_ETAT = etat; renderSignatureEtat(); })
-        .withFailureHandler(function(err) {
-          box.innerHTML = '<p class="hint" style="color:#b91c1c;">❌ ' +
-            (err && err.message ? err.message : err) + '</p>';
-        })
-        .webGetSignatureEtat(tn.row);
-    }
-
-    function renderSignatureEtat() {
-      var box = document.getElementById('sig-etat');
-      if (!SIG_ETAT || !SIG_ETAT.length) { box.innerHTML = ''; return; }
-
-      box.innerHTML = SIG_ETAT.map(function(d, i) {
-        var cls = SIG_CLASSES[d.statut] || 'no';
-        var lignes = [];
-        lignes.push('<div class="sig-doc">');
-        lignes.push('  <div class="sig-doc-head">' +
-                    '<span class="sig-doc-nom">' + escapeHtml(d.libelle) + '</span>' +
-                    '<span class="sig-pill ' + cls + '">' + escapeHtml(d.statutLibelle) + '</span>' +
-                    '</div>');
-
-        var details = [];
-        if (d.bailleurSignedAt) details.push('Bailleur signé le ' + escapeHtml(d.bailleurSignedAt));
-        if (d.locataireSignedAt) details.push('Locataire signé le ' + escapeHtml(d.locataireSignedAt));
-        if (d.envelopeId) details.push('Enveloppe ' + escapeHtml(d.envelopeId));
-        if (details.length) lignes.push('  <div class="sig-doc-info">' + details.join(' · ') + '</div>');
-        if (d.erreur) {
-          lignes.push('  <div class="sig-doc-err">' + escapeHtml(d.erreur.split('\n')[0]) + '</div>');
-        }
-
-        // Le bouton principal s'adapte à l'état du dossier.
-        lignes.push('  <div class="sig-doc-actions">');
-        if (d.actionPrincipale.cle === 'SIGNER') {
-          lignes.push('    <button class="accent" onclick="sigSignerMaintenant(' + i + ')">🖊️ Signer maintenant</button>');
-        } else if (d.actionPrincipale.cle === 'TELECHARGER') {
-          lignes.push(d.fichierSigneUrl
-            ? '    <a class="btn-link" href="' + escapeHtml(d.fichierSigneUrl) + '" target="_blank" rel="noopener">📥 Télécharger le document signé</a>'
-            : '    <button class="secondary" onclick="sigActualiser()">🔄 Actualiser</button>');
-        } else if (d.actionPrincipale.cle === 'ACTUALISER') {
-          lignes.push('    <button class="secondary" onclick="sigActualiser()">🔄 ' +
-                      escapeHtml(d.actionPrincipale.libelle) + '</button>');
-        } else if (d.actionPrincipale.cle === 'REPRENDRE') {
-          lignes.push('    <button class="secondary" onclick="sigActualiser()">🔄 Reprendre la campagne</button>');
-        } else {
-          lignes.push('    <button class="accent" onclick="sigPreparer(\'' + d.campaignType + '\')">✍️ Envoyer en signature</button>');
-        }
-        if (d.actions.indexOf('ANNULER') !== -1 && d.signatureRequestId) {
-          lignes.push('    <button class="secondary" onclick="sigAnnuler(' + i + ')">🚫 Annuler</button>');
-        }
-        lignes.push('  </div>');
-        lignes.push('</div>');
-        return lignes.join('\n');
-      }).join('\n');
-    }
-
-    function escapeHtml(s) {
-      return String(s === null || s === undefined ? '' : s)
-        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-    }
-
-    // --- Récapitulatif avant envoi ----------------------------------------
-
-    function sigRecapHtml(recap, avertissements) {
-      var l = [];
-      l.push('<b>Logement</b> : ' + escapeHtml(recap.logement));
-      l.push('<b>Locataire</b> : ' + escapeHtml(recap.locataire) + ' — ' + escapeHtml(recap.locataireEmail));
-      l.push('<b>Bailleur</b> : ' + escapeHtml(recap.bailleur) + ' — ' + escapeHtml(recap.bailleurEmail));
-      l.push('<b>Documents</b> : ' + recap.documents.map(escapeHtml).join(' + ') +
-             (recap.enveloppeUnique ? ' — une seule enveloppe Documenso' : ''));
-      l.push('<b>État des lieux</b> : ' + escapeHtml(recap.etatDesLieuxType));
-      l.push('<b>Ordre de signature</b> : ' + escapeHtml(recap.ordre));
-      l.push('<b>Emplacement Drive</b> : ' + escapeHtml(recap.emplacementDrive));
-      l.push('<b>Demande existante</b> : ' + (recap.demandeExistante
-        ? escapeHtml(recap.demandeExistante.signatureRequestId) + ' (' +
-          escapeHtml(recap.demandeExistante.statut) + ')'
-        : 'aucune'));
-      if (avertissements && avertissements.length) {
-        l.push('⚠️ ' + avertissements.map(escapeHtml).join('\n⚠️ '));
-      }
-      if (recap.dryRun) l.push('🧪 <b>MODE TEST</b> — les PDF seront générés, rien ne sera envoyé.');
-      return l.join('\n');
-    }
-
-    function sigPreparer(campaignType) {
-      var tn = getSignatureTenant();
-      if (!tn) { showStatus('⚠️ Sélectionnez un locataire.', 'err'); return; }
-      var dryRun = document.getElementById('sig-dryrun').checked;
-
-      SIG_PRET = null;
-      syncSignatureUI();
-      showLoading('Vérification du dossier…');
-      setLoading(true);
-
-      google.script.run
-        .withSuccessHandler(function(res) {
-          setLoading(false);
-          hideStatus();
-          var box = document.getElementById('sig-recap');
-          if (!res.ok) {
-            box.className = 'recap blocked';
-            box.innerHTML = '<b>Envoi bloqué :</b>\n   • ' + res.blocages.map(escapeHtml).join('\n   • ');
-            SIG_PRET = null;
-          } else {
-            box.className = res.avertissements.length ? 'recap warn-box' : 'recap';
-            box.innerHTML = sigRecapHtml(res.recap, res.avertissements);
-            SIG_PRET = { row: tn.row, campaignType: campaignType, dryRun: dryRun, recap: res.recap };
-          }
-          syncSignatureUI();
-          box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        })
-        .withFailureHandler(function(err) {
-          setLoading(false);
-          showStatus('❌ ' + (err && err.message ? err.message : err), 'err');
-          SIG_PRET = null;
-          syncSignatureUI();
-        })
-        .webPreparerSignature(tn.row, campaignType);
-    }
-
-    function sigConfirmer() {
-      if (!SIG_PRET) {
-        showStatus('⚠️ Lancez d\'abord « Envoyer en signature » pour obtenir le récapitulatif.', 'err');
-        return;
-      }
-      var p = SIG_PRET;
-      var question = p.dryRun
-        ? 'Lancer le test pour ' + p.recap.locataire + ' ?\n\nAucune enveloppe ne sera créée.'
-        : 'Envoyer en signature — ' + p.recap.campagneLibelle + '\npour ' + p.recap.locataire + ' ?\n\n'
-          + 'Le bailleur (' + p.recap.bailleurEmail + ') signe en premier,\n'
-          + 'puis le locataire (' + p.recap.locataireEmail + ').\n'
-          + '⚠️ Envoi immédiat.';
-      if (!confirm(question)) return;
-
-      sigEnvoyer(p, false);
-    }
-
-    // `confirmerReprise` n'est vrai que si l'utilisateur a explicitement validé
-    // la relance d'une campagne précédemment refusée ou annulée.
-    function sigEnvoyer(p, confirmerReprise) {
-      showLoading(p.dryRun ? 'Simulation en cours…' : 'Envoi à Documenso…');
-      setLoading(true);
-
-      google.script.run
-        .withSuccessHandler(function(res) {
-          setLoading(false);
-          if (res.confirmationRequise) {
-            hideStatus();
-            if (confirm(res.message + '\n\nCréer malgré tout une nouvelle campagne ?')) {
-              sigEnvoyer(p, true);
-            } else {
-              syncSignatureUI();
-            }
-            return;
-          }
-          showStatus((res.reprise ? 'ℹ️ ' : '✅ ') + res.message,
-                     res.reprise ? 'warn' : 'ok');
-          SIG_PRET = null;
-          var box = document.getElementById('sig-recap');
-          box.innerHTML = '';
-          box.className = '';
-          syncSignatureUI();
-          loadSignatureEtat();
-          if (res.bailleurSigningUrl && !res.dryRun) {
-            if (confirm('Campagne envoyée.\n\nOuvrir maintenant la page de signature du bailleur ?')) {
-              window.open(res.bailleurSigningUrl, '_blank');
-            }
-          }
-        })
-        .withFailureHandler(function(err) {
-          setLoading(false);
-          showStatus('❌ ' + (err && err.message ? err.message : err), 'err');
-          SIG_PRET = null;
-          syncSignatureUI();
-          loadSignatureEtat();
-        })
-        .webEnvoyerSignature(p.row, p.campaignType, p.dryRun, confirmerReprise === true);
-    }
-
-    // --- Signer maintenant / actualiser / annuler -------------------------
-
-    // On ne signe JAMAIS à la place du bailleur : on ouvre sa page Documenso.
-    function sigSignerMaintenant(index) {
-      var d = SIG_ETAT[index];
-      if (!d || !d.signatureRequestId) return;
-
-      if (d.bailleurSigningUrl) { window.open(d.bailleurSigningUrl, '_blank'); return; }
-
-      showLoading('Récupération du lien de signature…');
-      setLoading(true);
-      google.script.run
-        .withSuccessHandler(function(res) {
-          setLoading(false);
-          hideStatus();
-          if (res.ok && res.url) window.open(res.url, '_blank');
-          else showStatus('⚠️ ' + res.message, 'err');
-        })
-        .withFailureHandler(function(err) {
-          setLoading(false);
-          showStatus('❌ ' + (err && err.message ? err.message : err), 'err');
-        })
-        .webGetSigningUrlBailleur(d.signatureRequestId);
-    }
-
-    function sigActualiser() {
-      var tn = getSignatureTenant();
-      showLoading('Interrogation de Documenso…');
-      setLoading(true);
-      google.script.run
-        .withSuccessHandler(function(res) {
-          setLoading(false);
-          showStatus(res.message, 'ok');
-          if (res.etat) { SIG_ETAT = res.etat; renderSignatureEtat(); }
-          else loadSignatureEtat();
-          syncSignatureUI();
-        })
-        .withFailureHandler(function(err) {
-          setLoading(false);
-          showStatus('❌ ' + (err && err.message ? err.message : err), 'err');
-          syncSignatureUI();
-        })
-        .webActualiserStatutsSignature(tn ? tn.row : null);
-    }
-
-    function sigAnnuler(index) {
-      var d = SIG_ETAT[index];
-      if (!d || !d.signatureRequestId) return;
-      if (!confirm('Annuler la campagne « ' + d.libelle + ' » ?\n\n' +
-                   (d.envelopeId ? 'Enveloppe ' + d.envelopeId + ' — ' : '') +
-                   'les signataires ne pourront plus signer.')) return;
-
-      showLoading('Annulation…');
-      setLoading(true);
-      google.script.run
-        .withSuccessHandler(function(res) {
-          setLoading(false);
-          showStatus(res.message, 'ok');
-          loadSignatureEtat();
-          syncSignatureUI();
-        })
-        .withFailureHandler(function(err) {
-          setLoading(false);
-          showStatus('❌ ' + (err && err.message ? err.message : err), 'err');
-          syncSignatureUI();
-        })
-        .webAnnulerSignature(d.signatureRequestId, 'Annulation depuis la web app');
-    }
-
-    function loadSignatureMeta(done) {
-      google.script.run
-        .withSuccessHandler(function(meta) {
-          SIG_META = meta;
-          var el = document.getElementById('sig-meta');
-          var bits = [];
-          bits.push(meta.tokenConfigure ? 'Token Documenso configuré.'
-                                        : '⚠️ DOCUMENSO_API_TOKEN absent — seul le mode test fonctionne.');
-          if (!meta.triggerInstalle) {
-            bits.push('⚠️ Suivi horaire non installé (exécuter installerTriggerSignatures).');
-          }
-          if (meta.dryRunGlobal) bits.push('🧪 DRY_RUN forcé au niveau du script.');
-          el.textContent = bits.join(' ');
-          el.style.color = (meta.tokenConfigure && meta.triggerInstalle) ? '#1a73e8' : '#b45309';
-          if (done) done();
-        })
-        .withFailureHandler(function(err) {
-          document.getElementById('sig-meta').textContent =
-            '❌ ' + (err && err.message ? err.message : err);
-          if (done) done();
-        })
-        .webGetSignatureMeta();
-    }
-
-    function fillMois() {
-      var sel = document.getElementById('mois');
-      for (var i = 0; i < 12; i++) {
-        var opt = document.createElement('option');
-        opt.value = i + 1;
-        opt.textContent = MOIS[i];
-        sel.appendChild(opt);
+  function afficher(ecran, row) {
+    if (ECRAN === 'accueil' && ecran !== 'accueil') SCROLL_ACCUEIL = window.scrollY || 0;
+    if (ecran === 'dossier') {
+      var tn = tenantByRow(row);
+      if (!tn) ecran = 'accueil';
+      else if (!DOSSIER || DOSSIER.row !== tn.row) {
+        DOSSIER = { row: tn.row, nom: tn.nom };
+        ONGLET_AUTO = true;
+        sigReset();
+        SIG_ETAT = null;
       }
     }
-
-    function refresh() {
-      var btn = document.getElementById('refresh');
-      btn.classList.add('spinning');
-      // Recharge aussi le meta : si la bascule du 25 est franchie pendant que
-      // l'app reste ouverte, le mois cible doit suivre.
-      loadMeta(function() {
-        loadSignatureMeta(function() {
-          loadTenants(function(){ btn.classList.remove('spinning'); });
-        });
-      });
-    }
-
-    // Remplit un <select> et restaure la sélection précédente si elle existe encore.
-    function fillSelect(sel, items, prevValue, emptyLabel) {
-      sel.innerHTML = '';
-      if (!items.length) {
-        sel.innerHTML = '<option value="">' + emptyLabel + '</option>';
-        return;
-      }
-      items.forEach(function(item) {
-        var opt = document.createElement('option');
-        opt.value = item.row;
-        opt.textContent = 'Ch.' + item.chambre + ' · ' + item.nom + (item.actif ? ' ✓' : '');
-        sel.appendChild(opt);
-      });
-      if (prevValue) sel.value = prevValue;
-      if (!sel.value) sel.selectedIndex = 0;   // ancienne sélection disparue → 1er de la liste
-    }
-
-    function loadTenants(done) {
-      var sel = document.getElementById('q-tenant');
-      var selOnb = document.getElementById('tenant-onboard');
-      var selSig = document.getElementById('sig-tenant');
-      var prevRow = sel.value;                 // préserver les sélections au rechargement
-      var prevRowOnb = selOnb.value;
-      var prevRowSig = selSig.value;
-      google.script.run
-        .withSuccessHandler(function(list) {
-          // Trier : actifs en premier, puis par chambre
-          TENANTS = (list || []).sort(function(a, b) {
-            var aA = a.actif ? 0 : 1;
-            var bA = b.actif ? 0 : 1;
-            if (aA !== bA) return aA - bA;
-            return (a.chambre + '').localeCompare(b.chambre + '');
-          });
-
-          // Sélecteur principal : uniquement les colocataires cochés "Actif"
-          fillSelect(sel, TENANTS.filter(function(x){ return x.actif; }), prevRow,
-                     'Aucun colocataire actif');
-          // Sélecteur onboarding : tout le monde (futurs locataires non encore cochés inclus)
-          fillSelect(selOnb, TENANTS, prevRowOnb, 'Aucun locataire');
-          // Sélecteur signature : actifs, ou sans Date_Fin (arrivée pas encore
-          // cochée, préavis encore présent). Les partis sont exclus.
-          fillSelect(selSig, TENANTS.filter(function(x){ return x.eligibleSignature; }), prevRowSig,
-                     'Aucun locataire');
-
-          renderActifs();
-          updateBadges();
-          updateOnboardBadges();
-          updateSignatureBadges();
-          // Le locataire ciblé a pu changer → le récapitulatif validé n'est
-          // plus garanti pertinent.
-          if (SIG_PRET && String(SIG_PRET.row) !== String(selSig.value)) SIG_PRET = null;
-          syncSignatureUI();
-          loadSignatureEtat();
-          if (done) done();
-        })
-        .withFailureHandler(function(err) {
-          showStatus('❌ Chargement locataires : ' + err.message, 'err');
-          if (done) done();
-        })
-        .webGetTenants();
-    }
-
-    // Liste des colocataires actifs avec bouton d'envoi direct (1 clic)
-    function renderActifs() {
-      var box = document.getElementById('actifs-list');
-      var actifs = TENANTS.filter(function(x) { return x.actif; });
-      if (!actifs.length) {
-        box.innerHTML = '<p style="margin:0;color:#9ca3af;font-size:0.85rem;">'
-          + 'Aucun colocataire actif. Cochez la case « Actif » (colonne A) dans le Google Sheet.</p>';
-        return;
-      }
-      var moisLabel = moisCibleLabel();
-      box.innerHTML = '';
-      actifs.forEach(function(item) {
-        var btn = document.createElement('button');
-        if (item.quittanceMois) {
-          // Déjà envoyée ce mois — état "fait", renvoi possible sur confirmation
-          btn.className = 'done';
-          btn.textContent = '✓ Quittance ' + moisLabel + ' envoyée — Ch.' + item.chambre + ' · ' + item.nom;
-          btn.onclick = function() {
-            if (!item.email) { showStatus('⚠️ Pas d\'email pour ' + item.nom + '.', 'err'); return; }
-            confirmRun(
-              'Quittance de ' + moisLabel + ' DÉJÀ envoyée à ' + item.nom + '.\n\nRenvoyer quand même ?',
-              'webEnvoyerQuittanceDirecte',
-              function() { return [item.row, true]; },   // force = true
-              'Renvoi de la quittance à ' + item.nom + '…'
-            );
-          };
-        } else {
-          // Envoi direct — couleur ambre (irréversible)
-          btn.className = 'warn';
-          btn.textContent = '📨 Quittance ' + moisLabel + ' — Ch.' + item.chambre + ' · ' + item.nom;
-          btn.onclick = function() {
-            if (!item.email) { showStatus('⚠️ Pas d\'email pour ' + item.nom + '.', 'err'); return; }
-            confirmRun(
-              'Envoyer DIRECTEMENT la quittance de ' + moisLabel + '\nà ' + item.nom + ' (' + item.email + ') ?\n\n'
-                + '⚠️ Envoi immédiat — PAS de brouillon.',
-              'webEnvoyerQuittanceDirecte',
-              function() { return [item.row, false]; },
-              'Envoi de la quittance à ' + item.nom + '…'
-            );
-          };
-        }
-        box.appendChild(btn);
-      });
-    }
-
-    function loadMeta(done) {
-      google.script.run
-        .withSuccessHandler(function(meta) {
-          document.getElementById('mois').value = meta.moisDefaut;
-          document.getElementById('annee').value = meta.anneeDefaut;
-          MOIS_CIBLE = { label: meta.moisCibleLabel, suivant: meta.moisCibleSuivant };
-          // Rappel visible de la règle appliquée aujourd'hui
-          document.getElementById('mois-cible-hint').textContent = meta.moisCibleSuivant
-            ? 'Nous sommes après le 25 : les boutons ci-dessous génèrent la quittance du mois SUIVANT (' + cap(meta.moisCibleLabel) + ').'
-            : 'Les boutons ci-dessous génèrent la quittance du mois en cours (' + cap(meta.moisCibleLabel) + ').';
-          if (done) done();
-        })
-        .withFailureHandler(function(err) {
-          showStatus('❌ Chargement meta : ' + (err && err.message ? err.message : err), 'err');
-          if (done) done();
-        })
-        .webGetMeta();
-    }
-
-    fillMois();
-    // Meta d'abord : le libellé du mois cible vient du serveur, les boutons
-    // 1 clic sont rendus ensuite avec le bon mois.
-    loadMeta(function() {
-      loadSignatureMeta(function() { loadTenants(); });
+    fermerFeuilles();
+    ECRAN = ecran;
+    ['accueil', 'dossier', 'autre-mois', 'candidat'].forEach(function(nom) {
+      document.getElementById('ecran-' + nom).hidden = (nom !== ecran);
     });
-  </script>
+    document.body.classList.toggle('avec-onglets', ecran === 'dossier');
+    if (ecran === 'dossier') { majDossier(); loadSignatureEtat(); }
+    if (ecran === 'autre-mois') majQuittanceAutreMois();
+    window.scrollTo(0, ecran === 'accueil' ? SCROLL_ACCUEIL : 0);
+  }
+
+  function naviguer(ecran, row) {
+    afficher(ecran, row);
+    if (HISTO && ECRAN !== 'accueil') {
+      try { HISTO.push({ ecran: ECRAN, row: row || 0 }); } catch (e) { /* sans historique */ }
+    }
+  }
+
+  function retour() { afficher('accueil'); }
+
+  if (HISTO) {
+    try {
+      HISTO.setChangeHandler(function(ev) {
+        var s = (ev && ev.state) || {};
+        afficher(s.ecran || 'accueil', s.row);
+      });
+    } catch (e) { HISTO = null; }
+  }
+
+  function ouvrirDossier(row) { naviguer('dossier', row); }
+
+  // --- Feuilles du bas -----------------------------------------------------
+
+  var DECLENCHEUR = null;
+
+  function ouvrirFeuille(id) {
+    DECLENCHEUR = document.activeElement;
+    document.getElementById('voile-feuille').classList.add('visible');
+    var f = document.getElementById(id);
+    f.classList.add('ouverte');
+    var bouton = f.querySelector('button:not([hidden]):not(:disabled)');
+    if (bouton) setTimeout(function() { bouton.focus({ preventScroll: true }); }, 50);
+  }
+
+  function fermerFeuilles() {
+    var recapOuvert = document.getElementById('feuille-recap').classList.contains('ouverte');
+    document.querySelectorAll('.feuille.ouverte').forEach(function(f) { f.classList.remove('ouverte'); });
+    document.getElementById('voile-feuille').classList.remove('visible');
+    // Récapitulatif fermé sans confirmer : il devra être refait.
+    if (recapOuvert) sigReset();
+    if (DECLENCHEUR && DECLENCHEUR.focus) {
+      try { DECLENCHEUR.focus({ preventScroll: true }); } catch (e) { /* élément retiré */ }
+    }
+    DECLENCHEUR = null;
+  }
+
+  function ouvrirAide(cle) {
+    var a = AIDES[cle];
+    if (!a) return;
+    document.getElementById('aide-titre').textContent = a[0];
+    document.getElementById('aide-texte').textContent = a[1];
+    ouvrirFeuille('feuille-aide');
+  }
+
+  document.addEventListener('click', function(e) {
+    var b = e.target.closest ? e.target.closest('[data-aide]') : null;
+    if (b) ouvrirAide(b.getAttribute('data-aide'));
+  });
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') fermerFeuilles();
+  });
+
+  // --- Sélection ----------------------------------------------------------
+
+  function tenantByRow(row) {
+    row = parseInt(row, 10);
+    for (var i = 0; i < TENANTS.length; i++) {
+      if (TENANTS[i].row === row) return TENANTS[i];
+    }
+    return null;
+  }
+  function getDossierTenant() { return DOSSIER ? tenantByRow(DOSSIER.row) : null; }
+  function getQuittanceTenant() {
+    return tenantByRow(document.getElementById('q-tenant').value);
+  }
+  function argsDossier() {
+    var tn = getDossierTenant();
+    if (!tn) throw new Error('Choisissez un locataire.');
+    return [tn.row];
+  }
+
+  // Les lignes du Sheet ont pu bouger (tri, insertion) : on retrouve le
+  // dossier affiché par son nom plutôt que de suivre un numéro de ligne.
+  function recalerDossier() {
+    if (!DOSSIER) return;
+    var tn = tenantByRow(DOSSIER.row);
+    if (tn && tn.nom === DOSSIER.nom) return;
+    var memes = TENANTS.filter(function(x) { return x.nom === DOSSIER.nom; });
+    if (memes.length === 1) {
+      DOSSIER.row = memes[0].row;
+    } else {
+      DOSSIER = null;
+      SIG_PRET = null;
+      if (ECRAN === 'dossier') afficher('accueil');
+    }
+  }
+
+  // --- Messages -----------------------------------------------------------
+
+  function showStatus(text, kind) {
+    var box = document.getElementById('status');
+    document.getElementById('status-text').textContent = text;
+    box.classList.remove('ok', 'err', 'warn');
+    if (kind) box.classList.add(kind);
+    box.classList.add('visible');
+    clearTimeout(MINUTEUR_STATUT);
+    // Les erreurs et alertes restent affichées jusqu'à fermeture.
+    if (kind === 'ok') MINUTEUR_STATUT = setTimeout(hideStatus, 8000);
+  }
+  function showLoading(label) {
+    var box = document.getElementById('status');
+    document.getElementById('status-text').innerHTML = '<span class="spinner"></span> ' + escapeHtml(label);
+    box.classList.remove('ok', 'err', 'warn');
+    box.classList.add('visible');
+    clearTimeout(MINUTEUR_STATUT);
+  }
+  function hideStatus() { document.getElementById('status').classList.remove('visible'); }
+  function messageErreur(err) { return (err && err.message) ? err.message : String(err); }
+
+  function setLoading(loading) {
+    document.querySelectorAll('button').forEach(function(b) { b.disabled = loading; });
+    document.getElementById('loader').classList.toggle('visible', loading);
+    // setLoading(false) réactive TOUS les boutons : le bouton de confirmation
+    // de signature et les boutons sans email retrouvent aussitôt leur état réel.
+    if (!loading) { syncSignatureUI(); syncBoutonsQuittance(); }
+  }
+
+  // run(fn, getArgs, label, getArgsConfirme)
+  // Si le serveur répond { ok:false, confirmationRequise:true }, l'action est
+  // rejouée avec les arguments de confirmation, seulement si l'utilisateur accepte.
+  function run(fn, getArgs, label, getArgsConfirme) {
+    var args;
+    try { args = getArgs(); } catch (e) { showStatus(e.message, 'err'); return; }
+    showLoading(label);
+    setLoading(true);
+    google.script.run
+      .withSuccessHandler(function(res) {
+        setLoading(false);
+        if (res && res.ok === false && res.confirmationRequise) {
+          showStatus(res.message, 'warn');
+          if (getArgsConfirme && confirm(res.message + '\n\nContinuer quand même ?')) {
+            run(fn, getArgsConfirme, label);
+            return;
+          }
+          loadTenants();
+          return;
+        }
+        showStatus(res.message, res && res.ok === false ? 'err' : 'ok');
+        loadTenants();
+      })
+      .withFailureHandler(function(err) {
+        setLoading(false);
+        showStatus(messageErreur(err), 'err');
+      })
+      [fn].apply(google.script.run, args);
+  }
+
+  function confirmRun(msg, fn, getArgs, label) {
+    if (!confirm(msg)) return;
+    run(fn, getArgs, label);
+  }
+
+  // --- Documents (garde anti-régénération) -------------------------------
+  // Régénérer recopie le modèle : le PDF et le Google Doc de travail sont
+  // remplacés. Le serveur ajoute une seconde confirmation si ce document est
+  // rattaché à une signature électronique.
+
+  function genBail() {
+    var tn = getDossierTenant();
+    if (!tn) { showStatus('Choisissez un locataire.', 'err'); return; }
+    if (tn.bail && !confirm('Bail déjà généré pour ' + tn.nom + '.\n\n' +
+        'Régénérer écrase le PDF ET le Google Doc de travail : les modifications ' +
+        'faites à la main dans le document seront perdues.\n\nContinuer ?')) return;
+    run('webGenererBail',
+        function() { return [tn.row, tn.bail, false]; },
+        'Génération du bail…',
+        function() { return [tn.row, tn.bail, true]; });
+  }
+  function genEdl() {
+    var tn = getDossierTenant();
+    if (!tn) { showStatus('Choisissez un locataire.', 'err'); return; }
+    if (tn.edl && !confirm('EDL déjà généré pour ' + tn.nom + '.\n\n' +
+        'Régénérer écrase le PDF ET le Google Doc de travail : les constats et ' +
+        'relevés saisis à la main (entrée comme sortie) seront perdus.\n\nContinuer ?')) return;
+    run('webGenererEDL',
+        function() { return [tn.row, tn.edl, false]; },
+        'Génération de l\'EDL…',
+        function() { return [tn.row, tn.edl, true]; });
+  }
+  // Bail + EDL : génère seulement le manquant (force=false), conserve l'existant.
+  function genBailEdl() {
+    var tn = getDossierTenant();
+    if (!tn) { showStatus('Choisissez un locataire.', 'err'); return; }
+    run('webGenererBailEtEDL',
+        function() { return [tn.row, false, false]; },
+        'Génération bail + EDL…',
+        function() { return [tn.row, false, true]; });
+  }
+
+  // --- Sortie -------------------------------------------------------------
+
+  function repondrePreavis() {
+    var tn = getDossierTenant();
+    if (!tn) { showStatus('Choisissez un locataire.', 'err'); return; }
+    if (!tn.dateFin) { showStatus('Renseignez d\'abord Date_Fin dans le Sheet.', 'err'); return; }
+    confirmRun('Brouillon de réponse au préavis pour ' + tn.nom + ' (sortie le ' + tn.dateFin + ') ?',
+               'webRepondrePreavis', argsDossier, 'Création du brouillon…');
+  }
+  function envoyerEdlAmi() {
+    var tn = getDossierTenant();
+    if (!tn) { showStatus('Choisissez un locataire.', 'err'); return; }
+    confirmRun('Brouillon à l\'ami avec le lien du Google Doc de l\'EDL de ' + tn.nom + ' ?\n\n' +
+               'Pensez à lui partager le Doc (droits de modification).',
+               'webEnvoyerEDLAmi', argsDossier, 'Création du brouillon…');
+  }
+
+  // --- Candidat -----------------------------------------------------------
+
+  function demandePiecesLibre() {
+    var email = document.getElementById('cand-email').value.trim();
+    if (!email) { showStatus('Saisissez l\'email du candidat.', 'err'); return; }
+    var nom = document.getElementById('cand-nom').value.trim();
+    var chambre = document.getElementById('cand-chambre').value;
+    run('webDemandePiecesLibre',
+        function() { return [email, nom, chambre]; },
+        'Création du brouillon pour ' + email + '…');
+  }
+
+  // --- Quittances ---------------------------------------------------------
+
+  function genQuittanceMoisChoisi() {
+    var tn = getQuittanceTenant();
+    if (!tn) { showStatus('Choisissez un colocataire actif.', 'err'); return; }
+    var mois = parseInt(document.getElementById('mois').value, 10);
+    var annee = parseInt(document.getElementById('annee').value, 10);
+    if (isNaN(mois) || isNaN(annee)) { showStatus('Mois ou année invalide.', 'err'); return; }
+    confirmRun(
+      'Quittance de ' + MOIS[mois - 1] + ' ' + annee + '\npour ' + tn.nom + ' (Ch.' + tn.chambre + ') ?\n\n' +
+        'PDF généré + brouillon Gmail (pas d\'envoi).',
+      'webGenererQuittance',
+      function() { return [tn.row, mois, annee]; },
+      'Génération de la quittance…'
+    );
+  }
+
+  function envoyerQuittance(item, renvoi) {
+    var moisLabel = moisCibleLabel();
+    if (!item.email) { showStatus('Pas d\'email pour ' + item.nom + '.', 'err'); return; }
+    if (renvoi) {
+      confirmRun(
+        'Quittance de ' + moisLabel + ' DÉJÀ envoyée à ' + item.nom + '.\n\nRenvoyer quand même ?',
+        'webEnvoyerQuittanceDirecte',
+        function() { return [item.row, true]; },
+        'Renvoi de la quittance à ' + item.nom + '…'
+      );
+      return;
+    }
+    confirmRun(
+      'Envoyer DIRECTEMENT la quittance de ' + moisLabel + '\nà ' + item.nom + ' (' + item.email + ') ?\n\n' +
+        'Envoi immédiat, PAS de brouillon.',
+      'webEnvoyerQuittanceDirecte',
+      function() { return [item.row, false]; },
+      'Envoi de la quittance à ' + item.nom + '…'
+    );
+  }
+
+  function renderQuittances() {
+    var box = document.getElementById('q-cartes');
+    var actifs = TENANTS.filter(function(x) { return x.actif; });
+    var faites = actifs.filter(function(x) { return x.quittanceMois; }).length;
+
+    document.getElementById('q-mois').textContent = moisCibleLabel();
+    document.getElementById('q-progression').hidden = !actifs.length;
+    document.getElementById('q-compteur').textContent = faites + '/' + actifs.length;
+    document.getElementById('q-piste').style.width = actifs.length ? (100 * faites / actifs.length) + '%' : '0';
+
+    box.innerHTML = '';
+    if (!actifs.length) {
+      box.appendChild(el('div', 'carte vide', 'Aucun colocataire actif'));
+      return;
+    }
+    actifs.forEach(function(item) {
+      var carte = el('article', 'carte q-carte');
+      var tete = el('button', 'q-tete');
+      tete.type = 'button';
+      tete.setAttribute('aria-label', 'Dossier de ' + item.nom);
+      tete.onclick = function() { ouvrirDossier(item.row); };
+      tete.appendChild(pastille(item.chambre));
+      tete.appendChild(el('span', 'q-nom', item.nom));
+      tete.appendChild(item.quittanceMois ? el('span', 'statut ok', '✓ Envoyée') : el('span', 'statut afaire', 'À envoyer'));
+      carte.appendChild(tete);
+
+      var btn = el('button', 'large ' + (item.quittanceMois ? 'b-secondaire' : 'b-principal'));
+      btn.type = 'button';
+      btn.setAttribute('data-sans-email', item.email ? '' : '1');
+      btn.textContent = !item.email ? 'Email manquant' : (item.quittanceMois ? 'Renvoyer' : 'Envoyer la quittance');
+      btn.onclick = function() { envoyerQuittance(item, item.quittanceMois); };
+      carte.appendChild(btn);
+      box.appendChild(carte);
+    });
+    syncBoutonsQuittance();
+  }
+
+  function syncBoutonsQuittance() {
+    document.querySelectorAll('[data-sans-email="1"]').forEach(function(b) { b.disabled = true; });
+  }
+
+  // Locataires en cours (actifs, ou pas encore partis) d'abord ; les anciens
+  // (inactifs avec date de fin) sont repliés.
+  function renderDossiers() {
+    var box = document.getElementById('liste-dossiers');
+    var courants = TENANTS.filter(function(x) { return x.eligibleSignature; });
+    var anciens = TENANTS.filter(function(x) { return !x.eligibleSignature; });
+    box.innerHTML = '';
+
+    function ligne(tn) {
+      var b = el('button', 'ligne' + (tn.actif ? '' : ' inactif'));
+      b.type = 'button';
+      b.onclick = function() { ouvrirDossier(tn.row); };
+      b.appendChild(pastille(tn.chambre));
+      b.appendChild(el('span', 'ligne-nom', tn.nom));
+      var tag = etiquetteDossier(tn);
+      if (tag) b.appendChild(tag);
+      b.insertAdjacentHTML('beforeend', SVG_FLECHE);
+      return b;
+    }
+
+    if (!TENANTS.length) {
+      box.appendChild(el('div', 'vide', 'Aucun locataire'));
+      return;
+    }
+    courants.forEach(function(tn) { box.appendChild(ligne(tn)); });
+    if (anciens.length) {
+      var bascule = el('button', 'ligne');
+      bascule.type = 'button';
+      bascule.setAttribute('aria-expanded', ANCIENS_OUVERTS ? 'true' : 'false');
+      bascule.appendChild(el('span', 'ligne-nom', 'Anciens locataires'));
+      bascule.appendChild(el('span', 'compte', String(anciens.length)));
+      bascule.insertAdjacentHTML('beforeend', SVG_FLECHE);
+      bascule.onclick = function() { ANCIENS_OUVERTS = !ANCIENS_OUVERTS; renderDossiers(); };
+      box.appendChild(bascule);
+      if (ANCIENS_OUVERTS) anciens.forEach(function(tn) { box.appendChild(ligne(tn)); });
+    }
+  }
+
+  function etiquetteDossier(tn) {
+    if (tn.dateFin && tn.actif) return el('span', 'statut afaire', 'Sortie ' + tn.dateFin.slice(0, 5));
+    if (!tn.bail || !tn.edl) return el('span', 'statut afaire', 'À préparer');
+    if (!tn.actif && tn.eligibleSignature) return el('span', 'statut', 'Inactif');
+    return null;
+  }
+
+  function puce(ok, label) {
+    return el('span', 'statut' + (ok ? ' ok' : ''), (ok ? '✓ ' : '× ') + label);
+  }
+
+  function majQuittanceAutreMois() {
+    var tn = getQuittanceTenant();
+    var box = document.getElementById('etats-quittance');
+    box.innerHTML = '';
+    if (!tn) return;
+    box.appendChild(puce(!!tn.email, 'Email'));
+    box.appendChild(puce(tn.quittanceMois, 'Quittance ' + moisCibleLabel().split(' ')[0]));
+  }
+
+  // --- Dossier ------------------------------------------------------------
+
+  // Onglet à ouvrir selon l'avancement du locataire.
+  function phaseDe(tn) {
+    if (tn.dateFin) return 'sortie';
+    if (!tn.bail || !tn.edl) return 'entree';
+    if (tn.eligibleSignature) return 'signature';
+    return 'entree';
+  }
+
+  function choisirOnglet(nom, manuel) {
+    var tn = getDossierTenant();
+    if (nom === 'signature' && tn && !tn.eligibleSignature) nom = 'entree';
+    if (manuel) ONGLET_AUTO = false;
+    ONGLET = nom;
+    ['entree', 'signature', 'sortie'].forEach(function(o) {
+      document.getElementById('vue-' + o).hidden = (o !== nom);
+      document.getElementById('tab-' + o).setAttribute('aria-selected', o === nom ? 'true' : 'false');
+    });
+    if (manuel) window.scrollTo(0, 0);
+  }
+
+  function majDossier() {
+    var tn = getDossierTenant();
+    if (!tn) return;
+    document.getElementById('d-nom').textContent = tn.nom;
+    document.getElementById('d-chambre').textContent = String(tn.chambre || '?');
+
+    var puces = document.getElementById('d-puces');
+    puces.innerHTML = '';
+    puces.appendChild(puce(tn.actif, tn.actif ? 'Actif' : 'Inactif'));
+    puces.appendChild(puce(tn.bail, 'Bail'));
+    puces.appendChild(puce(tn.edl, 'EDL'));
+    puces.appendChild(puce(!!tn.email, 'Email'));
+    if (tn.dateFin) puces.appendChild(el('span', 'statut afaire', 'Sortie le ' + tn.dateFin));
+
+    var documentsFaits = tn.bail && tn.edl;
+    document.getElementById('et-documents').className = 'etape' + (documentsFaits ? ' faite' : ' cle');
+    document.querySelector('#et-documents .num').textContent = documentsFaits ? '✓' : '2';
+    document.getElementById('carte-regen').hidden = !(tn.bail || tn.edl);
+    document.getElementById('et-preavis').className = 'etape' + (tn.dateFin ? ' cle' : '');
+
+    // Un locataire parti (inactif avec date de fin) n'est plus proposé à la signature.
+    document.getElementById('tab-signature').hidden = !tn.eligibleSignature;
+    document.getElementById('et-sortie-signature').hidden = !tn.eligibleSignature;
+
+    choisirOnglet(ONGLET_AUTO ? phaseDe(tn) : ONGLET, false);
+    renderSignatureAlertes();
+  }
+
+  // Panneau latéral : se place sur la ligne sélectionnée dans l'onglet Locataires.
+  function allerLigneActive(silencieux) {
+    google.script.run
+      .withSuccessHandler(function(row) {
+        if (!row || !tenantByRow(row)) {
+          if (!silencieux) showStatus('Sélectionnez une ligne de l\'onglet Locataires.', 'warn');
+          return;
+        }
+        ouvrirDossier(row);
+      })
+      .withFailureHandler(function(err) { showStatus(messageErreur(err), 'err'); })
+      .webGetLigneActive();
+  }
+
+  // --- Signature électronique --------------------------------------------
+
+  // Toute modification du contexte invalide le récapitulatif : on n'envoie
+  // jamais une campagne qui n'a pas été vérifiée telle quelle.
+  function sigReset() {
+    SIG_PRET = null;
+    document.getElementById('recap').innerHTML = '';
+    syncSignatureUI();
+  }
+
+  function syncSignatureUI() {
+    var btn = document.getElementById('sig-confirm');
+    if (!btn) return;
+    var pret = !!SIG_PRET;
+    btn.disabled = !pret;
+    btn.hidden = !pret;
+    btn.className = 'large ' + ((pret && SIG_PRET.dryRun) ? 'b-secondaire' : 'b-principal');
+    btn.textContent = !pret ? 'Confirmer l\'envoi'
+                     : SIG_PRET.dryRun ? 'Lancer le test (aucun envoi)'
+                     : 'Confirmer l\'envoi';
+  }
+
+  var SIG_CLASSES = {
+    NON_ENVOYE: '', DRAFT: '', PREPARING: '', CANCELLED: '',
+    AWAITING_BAILLEUR: 'afaire', AWAITING_LOCATAIRE: 'afaire',
+    COMPLETED: 'ok', REJECTED: 'ko', ERROR: 'ko'
+  };
+
+  function renderSignatureAlertes() {
+    var box = document.getElementById('sig-alertes');
+    box.innerHTML = '';
+    if (!SIG_META) return;
+    var alertes = [];
+    if (!SIG_META.tokenConfigure) alertes.push('Token absent');
+    if (!SIG_META.triggerInstalle) alertes.push('Suivi horaire absent');
+    if (SIG_META.dryRunGlobal) alertes.push('Mode test forcé');
+    if (!alertes.length) return;
+    alertes.forEach(function(a) { box.appendChild(el('span', 'statut afaire', a)); });
+    var i = el('button', 'i');
+    i.type = 'button';
+    i.setAttribute('data-aide', 'alertes');
+    i.setAttribute('aria-label', 'Aide');
+    i.style.margin = '-6px 0';
+    box.appendChild(i);
+  }
+
+  function loadSignatureEtat() {
+    var tn = getDossierTenant();
+    var box = document.getElementById('sig-etat');
+    SIG_ETAT = null;
+    document.getElementById('carte-enveloppe').hidden = true;
+    if (!tn || !tn.eligibleSignature) { box.innerHTML = ''; return; }
+    box.innerHTML = '<div class="carte vide"><span class="spinner"></span></div>';
+    var row = tn.row;
+    google.script.run
+      .withSuccessHandler(function(etatDocs) {
+        var courant = getDossierTenant();
+        if (!courant || courant.row !== row) return;
+        SIG_ETAT = etatDocs;
+        renderSignatureEtat();
+      })
+      .withFailureHandler(function(err) {
+        box.innerHTML = '<div class="carte doc-err">' + escapeHtml(messageErreur(err)) + '</div>';
+      })
+      .webGetSignatureEtat(row);
+  }
+
+  function renderSignatureEtat() {
+    var box = document.getElementById('sig-etat');
+    if (!SIG_ETAT || !SIG_ETAT.length) { box.innerHTML = ''; return; }
+
+    box.innerHTML = SIG_ETAT.map(function(d, i) {
+      var cls = SIG_CLASSES[d.statut] || '';
+      var l = [];
+      l.push('<article class="carte">');
+      l.push('<div class="doc-tete"><h3>' + escapeHtml(d.libelle) + '</h3>' +
+             '<span class="statut ' + cls + '">' + escapeHtml(d.statutLibelle) + '</span></div>');
+      var dates = [];
+      if (d.bailleurSignedAt) dates.push('Bailleur <span class="mono">' + escapeHtml(d.bailleurSignedAt) + '</span>');
+      if (d.locataireSignedAt) dates.push('Locataire <span class="mono">' + escapeHtml(d.locataireSignedAt) + '</span>');
+      if (dates.length) l.push('<div class="doc-dates">' + dates.join(' · ') + '</div>');
+      if (d.erreur) l.push('<div class="doc-err">' + escapeHtml(d.erreur.split('\n')[0]) + '</div>');
+
+      // Le bouton principal s'adapte à l'état du document.
+      l.push('<div class="boutons">');
+      var cle = d.actionPrincipale.cle;
+      if (cle === 'SIGNER') {
+        l.push('<button type="button" class="b-principal large" onclick="sigSignerMaintenant(' + i + ')">Signer maintenant</button>');
+      } else if (cle === 'TELECHARGER') {
+        l.push(d.fichierSigneUrl
+          ? '<a class="btn b-secondaire large" href="' + escapeHtml(d.fichierSigneUrl) + '" target="_blank" rel="noopener">Document signé</a>'
+          : '<button type="button" class="b-secondaire large" onclick="sigActualiser()">Actualiser</button>');
+      } else if (cle === 'ACTUALISER') {
+        l.push('<button type="button" class="b-secondaire large" onclick="sigActualiser()">Actualiser</button>');
+      } else if (cle === 'REPRENDRE') {
+        l.push('<button type="button" class="b-secondaire large" onclick="sigActualiser()">Reprendre la campagne</button>');
+      } else {
+        l.push('<button type="button" class="b-principal large" onclick="sigPreparer(\'' + d.campaignType + '\')">Envoyer en signature</button>');
+      }
+      if (d.actions.indexOf('ANNULER') !== -1 && d.signatureRequestId) {
+        l.push('<button type="button" class="b-danger large" onclick="sigAnnuler(' + i + ')">Annuler la demande</button>');
+      }
+      l.push('</div></article>');
+      return l.join('');
+    }).join('');
+
+    // Envoi groupé proposé seulement si ni le bail ni l'EDL d'entrée ne sont partis.
+    var libres = SIG_ETAT.filter(function(d) {
+      return (d.campaignType === 'BAIL' || d.campaignType === 'EDL_ENTREE') && d.actionPrincipale.cle === 'ENVOYER';
+    }).length;
+    document.getElementById('carte-enveloppe').hidden = libres !== 2;
+  }
+
+  function sigRecapHtml(recap, avertissements) {
+    function ligne(terme, valeur, cls) {
+      return '<div' + (cls ? ' class="' + cls + '"' : '') + '><dt>' + terme + '</dt><dd>' + valeur + '</dd></div>';
+    }
+    var l = [];
+    l.push(ligne('Envoi', escapeHtml(recap.campagneLibelle)));
+    l.push(ligne('Logement', escapeHtml(recap.logement)));
+    l.push(ligne('Locataire', escapeHtml(recap.locataire) + '<br><span class="mono">' + escapeHtml(recap.locataireEmail) + '</span>'));
+    l.push(ligne('Bailleur', escapeHtml(recap.bailleur) + '<br><span class="mono">' + escapeHtml(recap.bailleurEmail) + '</span>'));
+    l.push(ligne('Documents', recap.documents.map(escapeHtml).join(' + ') +
+           (recap.enveloppeUnique ? ' (une seule enveloppe)' : '')));
+    l.push(ligne('État des lieux', escapeHtml(recap.etatDesLieuxType)));
+    l.push(ligne('Ordre', escapeHtml(recap.ordre)));
+    l.push(ligne('Drive', escapeHtml(recap.emplacementDrive)));
+    l.push(ligne('Demande existante', recap.demandeExistante
+      ? escapeHtml(recap.demandeExistante.signatureRequestId) + ' (' + escapeHtml(recap.demandeExistante.statut) + ')'
+      : 'aucune'));
+    if (avertissements && avertissements.length) {
+      l.push(ligne('Attention', avertissements.map(escapeHtml).join('\n'), 'alerte'));
+    }
+    if (recap.dryRun) l.push(ligne('Mode test', 'Les PDF seront générés, rien ne sera envoyé.'));
+    return l.join('');
+  }
+
+  function sigPreparer(campaignType) {
+    var tn = getDossierTenant();
+    if (!tn) { showStatus('Choisissez un locataire.', 'err'); return; }
+    var dryRun = document.getElementById('sig-dryrun').checked;
+
+    SIG_PRET = null;
+    syncSignatureUI();
+    showLoading('Vérification du dossier…');
+    setLoading(true);
+
+    google.script.run
+      .withSuccessHandler(function(res) {
+        var box = document.getElementById('recap');
+        if (!res.ok) {
+          document.getElementById('recap-titre').textContent = 'Envoi bloqué';
+          box.innerHTML = '<div class="bloque"><dt>À corriger</dt><dd>' + res.blocages.map(escapeHtml).join('\n') + '</dd></div>';
+          SIG_PRET = null;
+        } else {
+          document.getElementById('recap-titre').textContent = 'Récapitulatif';
+          box.innerHTML = sigRecapHtml(res.recap, res.avertissements);
+          SIG_PRET = { row: tn.row, campaignType: campaignType, dryRun: dryRun, recap: res.recap };
+        }
+        setLoading(false);
+        hideStatus();
+        ouvrirFeuille('feuille-recap');
+      })
+      .withFailureHandler(function(err) {
+        SIG_PRET = null;
+        setLoading(false);
+        showStatus(messageErreur(err), 'err');
+      })
+      .webPreparerSignature(tn.row, campaignType);
+  }
+
+  function sigConfirmer() {
+    if (!SIG_PRET) {
+      showStatus('Lancez d\'abord « Envoyer en signature » pour obtenir le récapitulatif.', 'err');
+      return;
+    }
+    var p = SIG_PRET;
+    var question = p.dryRun
+      ? 'Lancer le test pour ' + p.recap.locataire + ' ?\n\nAucune enveloppe ne sera créée.'
+      : 'Envoyer en signature : ' + p.recap.campagneLibelle + '\npour ' + p.recap.locataire + ' ?\n\n' +
+        'Le bailleur (' + p.recap.bailleurEmail + ') signe en premier,\n' +
+        'puis le locataire (' + p.recap.locataireEmail + ').\n' +
+        'Envoi immédiat.';
+    if (!confirm(question)) return;
+    fermerFeuilles();
+    sigEnvoyer(p, false);
+  }
+
+  // `confirmerReprise` n'est vrai que si l'utilisateur a explicitement validé
+  // la relance d'une campagne précédemment refusée ou annulée.
+  function sigEnvoyer(p, confirmerReprise) {
+    showLoading(p.dryRun ? 'Simulation en cours…' : 'Envoi à Documenso…');
+    setLoading(true);
+    google.script.run
+      .withSuccessHandler(function(res) {
+        setLoading(false);
+        if (res.confirmationRequise) {
+          hideStatus();
+          if (confirm(res.message + '\n\nCréer malgré tout une nouvelle campagne ?')) sigEnvoyer(p, true);
+          return;
+        }
+        showStatus(res.message, res.reprise ? 'warn' : 'ok');
+        sigReset();
+        loadSignatureEtat();
+        if (res.bailleurSigningUrl && !res.dryRun &&
+            confirm('Campagne envoyée.\n\nOuvrir maintenant la page de signature du bailleur ?')) {
+          window.open(res.bailleurSigningUrl, '_blank');
+        }
+      })
+      .withFailureHandler(function(err) {
+        SIG_PRET = null;
+        setLoading(false);
+        showStatus(messageErreur(err), 'err');
+        loadSignatureEtat();
+      })
+      .webEnvoyerSignature(p.row, p.campaignType, p.dryRun, confirmerReprise === true);
+  }
+
+  // On ne signe JAMAIS à la place du bailleur : on ouvre sa page Documenso.
+  function sigSignerMaintenant(index) {
+    var d = SIG_ETAT[index];
+    if (!d || !d.signatureRequestId) return;
+
+    // Le lien est relu à chaque fois depuis Documenso : l'onglet est ouvert
+    // pendant le clic, sinon le navigateur bloque l'ouverture asynchrone.
+    var onglet = window.open('', '_blank');
+    if (onglet) onglet.opener = null;
+    showLoading('Récupération du lien de signature…');
+    setLoading(true);
+    google.script.run
+      .withSuccessHandler(function(res) {
+        setLoading(false);
+        hideStatus();
+        if (res.ok && res.url) {
+          if (onglet) onglet.location.href = res.url;
+          else window.open(res.url, '_blank');
+        } else {
+          if (onglet) onglet.close();
+          showStatus(res.message, 'err');
+        }
+      })
+      .withFailureHandler(function(err) {
+        setLoading(false);
+        if (onglet) onglet.close();
+        showStatus(messageErreur(err), 'err');
+      })
+      .webGetSigningUrlBailleur(d.signatureRequestId);
+  }
+
+  function sigActualiser() {
+    var tn = getDossierTenant();
+    showLoading('Interrogation de Documenso…');
+    setLoading(true);
+    google.script.run
+      .withSuccessHandler(function(res) {
+        setLoading(false);
+        showStatus(res.message, 'ok');
+        if (res.etat) { SIG_ETAT = res.etat; renderSignatureEtat(); }
+        else loadSignatureEtat();
+      })
+      .withFailureHandler(function(err) {
+        setLoading(false);
+        showStatus(messageErreur(err), 'err');
+      })
+      .webActualiserStatutsSignature(tn ? tn.row : null);
+  }
+
+  function sigAnnuler(index) {
+    var d = SIG_ETAT[index];
+    if (!d || !d.signatureRequestId) return;
+    if (!confirm('Annuler la campagne « ' + d.libelle + ' » ?\n\n' +
+                 (d.envelopeId ? 'Enveloppe ' + d.envelopeId + '. ' : '') +
+                 'Les signataires ne pourront plus signer.')) return;
+    showLoading('Annulation…');
+    setLoading(true);
+    google.script.run
+      .withSuccessHandler(function(res) {
+        setLoading(false);
+        showStatus(res.message, 'ok');
+        loadSignatureEtat();
+      })
+      .withFailureHandler(function(err) {
+        setLoading(false);
+        showStatus(messageErreur(err), 'err');
+      })
+      .webAnnulerSignature(d.signatureRequestId, 'Annulation depuis la web app');
+  }
+
+  function loadSignatureMeta(done) {
+    google.script.run
+      .withSuccessHandler(function(meta) {
+        SIG_META = meta;
+        renderSignatureAlertes();
+        if (done) done();
+      })
+      .withFailureHandler(function(err) {
+        SIG_META = null;
+        if (done) done();
+      })
+      .webGetSignatureMeta();
+  }
+
+  // --- Chargement -----------------------------------------------------------
+
+  function fillMois() {
+    var sel = document.getElementById('mois');
+    for (var i = 0; i < 12; i++) {
+      var opt = document.createElement('option');
+      opt.value = i + 1;
+      opt.textContent = MOIS[i];
+      sel.appendChild(opt);
+    }
+  }
+
+  // Remplit un <select> et restaure la sélection précédente si elle existe encore.
+  function fillSelect(sel, items, prevValue, emptyLabel) {
+    sel.innerHTML = '';
+    if (!items.length) {
+      var vide = document.createElement('option');
+      vide.value = '';
+      vide.textContent = emptyLabel;
+      sel.appendChild(vide);
+      return;
+    }
+    items.forEach(function(item) {
+      var opt = document.createElement('option');
+      opt.value = item.row;
+      opt.textContent = 'Ch.' + item.chambre + ' · ' + item.nom;
+      sel.appendChild(opt);
+    });
+    if (prevValue) sel.value = prevValue;
+    if (!sel.value) sel.selectedIndex = 0;
+  }
+
+  function loadTenants(done) {
+    var selQ = document.getElementById('q-tenant');
+    var prevQ = selQ.value;
+    var rowAvant = DOSSIER ? DOSSIER.row : null;
+    google.script.run
+      .withSuccessHandler(function(list) {
+        // Actifs en premier, puis par chambre
+        TENANTS = (list || []).sort(function(a, b) {
+          var aA = a.actif ? 0 : 1;
+          var bA = b.actif ? 0 : 1;
+          if (aA !== bA) return aA - bA;
+          return (a.chambre + '').localeCompare(b.chambre + '');
+        });
+        // Quittance d'un autre mois : uniquement les colocataires cochés « Actif »
+        fillSelect(selQ, TENANTS.filter(function(x) { return x.actif; }), prevQ, 'Aucun colocataire actif');
+
+        recalerDossier();
+        // Le locataire ciblé a pu changer : le récapitulatif validé n'est plus garanti.
+        if (SIG_PRET && (!DOSSIER || SIG_PRET.row !== DOSSIER.row)) SIG_PRET = null;
+        syncSignatureUI();
+
+        renderQuittances();
+        renderDossiers();
+        majQuittanceAutreMois();
+        if (ECRAN === 'dossier' && DOSSIER) {
+          majDossier();
+          if (DOSSIER.row !== rowAvant || !SIG_ETAT) loadSignatureEtat();
+        }
+        if (done) done();
+      })
+      .withFailureHandler(function(err) {
+        showStatus('Chargement des locataires : ' + messageErreur(err), 'err');
+        if (done) done();
+      })
+      .webGetTenants();
+  }
+
+  function loadMeta(done) {
+    google.script.run
+      .withSuccessHandler(function(meta) {
+        document.getElementById('mois').value = meta.moisDefaut;
+        document.getElementById('annee').value = meta.anneeDefaut;
+        MOIS_CIBLE = { label: meta.moisCibleLabel, suivant: meta.moisCibleSuivant };
+        document.getElementById('q-mois').textContent = moisCibleLabel();
+        if (done) done();
+      })
+      .withFailureHandler(function(err) {
+        showStatus('Chargement : ' + messageErreur(err), 'err');
+        if (done) done();
+      })
+      .webGetMeta();
+  }
+
+  function refresh() {
+    var btn = document.getElementById('refresh');
+    btn.classList.add('tourne');
+    // Recharge aussi le meta : si la bascule du 25 est franchie pendant que
+    // l'app reste ouverte, le mois cible doit suivre.
+    loadMeta(function() {
+      loadSignatureMeta(function() {
+        loadTenants(function() { btn.classList.remove('tourne'); });
+      });
+    });
+  }
+
+  fillMois();
+  syncSignatureUI();
+  if (CONTEXTE === 'panneau') {
+    document.querySelectorAll('.ligne-active').forEach(function(b) { b.hidden = false; });
+  }
+  // Meta d'abord : le libellé du mois cible vient du serveur.
+  loadMeta(function() {
+    loadSignatureMeta(function() {
+      loadTenants(function() {
+        if (CONTEXTE === 'panneau') allerLigneActive(true);
+      });
+    });
+  });
+</script>
 </body>
 </html>
