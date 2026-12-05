@@ -111,10 +111,11 @@ function webGetTenants() {
   var iBail = col('ID_PDF_BAIL');
   var iEdl = col('ID_PDF_EDL');
   var iDateFin = col('Date_Fin');
+  var iDossier = col('dossierId');
 
-  // Chambres dont la quittance du mois CIBLE (cf. getMoisQuittanceCible) est
-  // déjà enregistrée — même mois que celui du bouton 1 clic.
-  var chambresPayees = chambresQuittanceesPourMois(getMoisQuittanceCible().label);
+  // Quittances du mois CIBLE (cf. getMoisQuittanceCible) déjà enregistrées,
+  // même mois que celui du bouton 1 clic.
+  var quittances = quittancesEnregistreesPourMois(getMoisQuittanceCible().label);
 
   var tenants = [];
   for (var r = 1; r < data.length; r++) {
@@ -140,8 +141,12 @@ function webGetTenants() {
       edl: iEdl >= 0 ? !!(data[r][iEdl] || '').toString().trim() : false,
       // Date de sortie connue : la web app ouvre alors la section « Sortie »
       dateFin: dateFinTexte,
-      // Quittance du mois courant déjà envoyée pour cette chambre ?
-      quittanceMois: chambresPayees['' + parseInt(chambre, 10)] === true
+      // Quittance du mois cible déjà envoyée à CE locataire ?
+      quittanceMois: quittanceEnregistreePourLocataire(quittances, {
+        Locataire_Nom: nom,
+        Chambre: chambre,
+        dossierId: iDossier >= 0 ? data[r][iDossier] : ''
+      })
     });
   }
   return tenants;
@@ -184,42 +189,13 @@ function getMoisQuittanceCible(now) {
 var JOUR_BASCULE_MOIS_SUIVANT = 25;
 
 /**
- * Retourne un dictionnaire { "1": true, "2": true, ... } des numéros de
- * chambre dont la quittance du mois donné est déjà inscrite dans
- * l'onglet "Suivi Loyers" (cellule > 0).
- * @param {string} moisNom — ex. "Juin 2026".
- * @return {Object<string, boolean>}
- */
-function chambresQuittanceesPourMois(moisNom) {
-  var out = {};
-  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Suivi Loyers');
-  if (!sheet) return out;
-  var data = sheet.getDataRange().getValues();
-  var cible = normalizeMoisKey(moisNom);
-
-  // Comparaison normalisée (cellule éventuellement convertie en date par
-  // Sheets) et parcours de TOUTES les lignes du mois : d'anciens doublons
-  // peuvent répartir les chambres sur plusieurs lignes, s'arrêter à la
-  // première en manquerait une partie.
-  for (var i = 1; i < data.length; i++) {
-    if (normalizeMoisKey(data[i][0]) !== cible) continue;
-    // Colonnes B,C,D = Chambre 1,2,3
-    for (var ch = 1; ch <= 3; ch++) {
-      var val = parseEuro(data[i][ch]);
-      if (!isNaN(val) && val > 0) out['' + ch] = true;
-    }
-  }
-  return out;
-}
-
-/**
- * true si la quittance du mois CIBLE est déjà enregistrée pour la chambre.
- * @param {(number|string)} chambre — numéro de chambre.
+ * true si la quittance du mois CIBLE est déjà enregistrée pour ce locataire.
+ * @param {Object} tenant — Locataire chargé (getTenantByRow).
  * @return {boolean}
  */
-function webQuittanceDejaEnvoyee(chambre) {
-  var payees = chambresQuittanceesPourMois(getMoisQuittanceCible().label);
-  return payees['' + parseInt(chambre, 10)] === true;
+function webQuittanceDejaEnvoyee(tenant) {
+  return quittanceEnregistreePourLocataire(
+    quittancesEnregistreesPourMois(getMoisQuittanceCible().label), tenant);
 }
 
 /**
@@ -575,8 +551,9 @@ function envoyerQuittanceDirecteSousVerrou(row, force) {
   var cible = getMoisQuittanceCible();
 
   // Garde anti-double-envoi : quittance du mois cible déjà enregistrée ?
-  if (!force && webQuittanceDejaEnvoyee(tenant['Chambre'])) {
-    throw new Error('Quittance de ' + cible.label + ' déjà envoyée pour cette chambre (voir « Suivi Loyers »). Renvoi annulé.');
+  if (!force && webQuittanceDejaEnvoyee(tenant)) {
+    throw new Error('Quittance de ' + cible.label + ' déjà envoyée à ' + tenant['Locataire_Nom'] +
+                    ' (voir « Journal Loyers »). Renvoi annulé.');
   }
 
   var mois = cible.mois;

@@ -871,58 +871,326 @@ function insertSignatureImage(body, config) {
 // ---------------------------------------------------------------------------
 // 7. SUIVI DES LOYERS
 // ---------------------------------------------------------------------------
+//
+// Source de vérité : l'onglet "Journal Loyers", une ligne par quittance et par
+// locataire (clé : mois + dossier du locataire, cf. signatureDossierId). Deux
+// locataires successifs sur la même chambre le même mois ont chacun leur ligne.
+// "Suivi Loyers" reste la vue mois × chambre : chaque cellule touchée par une
+// quittance est recalculée comme la somme des lignes du journal.
+
+var SUIVI_LOYERS_NOM = 'Suivi Loyers';
+var JOURNAL_LOYERS_NOM = 'Journal Loyers';
+var JOURNAL_LOYERS_HEADERS = ['Mois', 'Chambre', 'Locataire', 'dossierId', 'Montant', 'Source', 'Enregistré le'];
+var JOURNAL_SOURCE_QUITTANCE = 'QUITTANCE';
+var JOURNAL_SOURCE_HISTORIQUE = 'HISTORIQUE';
 
 /**
- * Enregistre le loyer perçu dans l'onglet "Suivi Loyers".
- * Structure : 1 ligne par mois, 1 colonne par chambre, + total.
- * Crée l'onglet et ses en-têtes s'il n'existe pas.
+ * Enregistre le loyer perçu : ligne du locataire dans "Journal Loyers"
+ * (créée, ou mise à jour en cas de renvoi), puis cellule mois × chambre de
+ * "Suivi Loyers". Au tout premier appel, l'historique de "Suivi Loyers" est
+ * importé dans le journal (migrerSuiviLoyers).
  * @param {Object} tenant — Données locataire.
  * @param {Object} chambre — Données chambre.
  * @param {string} moisNom — Nom du mois + année (ex: "mars 2026").
  * @param {number} [montant] — Montant à inscrire. Si omis, utilise chambre['Loyer CC'].
  */
 function addSuiviLoyer(tenant, chambre, moisNom, montant) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sheet = ss.getSheetByName('Suivi Loyers');
+  var valeur = (montant !== undefined && montant !== null) ? montant : (parseFloat(chambre['Loyer CC']) || 0);
+  var chambreNum = parseInt(tenant['Chambre'], 10);
+  var journal = getOrCreateJournalLoyers();
+  var cleMois = normalizeMoisKey(moisNom);
+  var dossierId = signatureDossierId(tenant);
 
-  // Créer l'onglet s'il n'existe pas
-  if (!sheet) {
-    sheet = ss.insertSheet('Suivi Loyers');
-    sheet.appendRow(['Mois', 'Chambre 1', 'Chambre 2', 'Chambre 3', 'Total']);
-    sheet.getRange(1, 1, 1, 5).setFontWeight('bold');
-    // Formater les colonnes montant en euros
-    sheet.getRange('B:E').setNumberFormat('#,##0.00 €');
-    // Colonne Mois en TEXTE BRUT : sinon Sheets convertit "juillet 2026" en
-    // date (locale FR), la relecture ne retrouve plus le mois et une ligne
-    // doublon est créée à chaque quittance.
-    sheet.getRange('A2:A').setNumberFormat('@');
-  }
-
-  // Trouver ou créer la ligne du mois (comparaison normalisée : tolère une
-  // cellule convertie en date, une casse ou des espaces différents)
-  var data = sheet.getDataRange().getValues();
-  var cible = normalizeMoisKey(moisNom);
-  var rowIndex = -1;
-  for (var i = 1; i < data.length; i++) {
-    if (normalizeMoisKey(data[i][0]) === cible) {
-      rowIndex = i + 1; // 1-indexed dans le Sheet
+  var ligne = [moisNom, chambreNum, (tenant['Locataire_Nom'] || '').toString().trim(), dossierId,
+               valeur, JOURNAL_SOURCE_QUITTANCE, new Date()];
+  var existante = null;
+  var entrees = lireJournalLoyers(journal);
+  for (var i = 0; i < entrees.length; i++) {
+    if (entrees[i].mois === cleMois && entrees[i].dossierId &&
+        signatureMemeDossier(entrees[i].dossierId, dossierId)) {
+      existante = entrees[i];
       break;
     }
   }
+  if (existante) {
+    journal.getRange(existante.row, 1, 1, ligne.length).setValues([ligne]);
+  } else {
+    journal.appendRow(ligne);
+    journal.getRange(journal.getLastRow(), 1).setNumberFormat('@').setValue(moisNom);
+  }
 
+  majCelluleSuiviLoyers(moisNom, chambreNum, lireJournalLoyers(journal));
+}
+
+/**
+ * Onglet "Suivi Loyers" (vue mois × chambre), créé au besoin.
+ * @return {Sheet}
+ */
+function getOrCreateSuiviLoyers() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(SUIVI_LOYERS_NOM);
+  if (sheet) return sheet;
+  sheet = ss.insertSheet(SUIVI_LOYERS_NOM);
+  sheet.appendRow(['Mois', 'Chambre 1', 'Chambre 2', 'Chambre 3', 'Total']);
+  sheet.getRange(1, 1, 1, 5).setFontWeight('bold');
+  sheet.getRange('B:E').setNumberFormat('#,##0.00 €');
+  // Colonne Mois en TEXTE BRUT : sinon Sheets convertit "juillet 2026" en
+  // date (locale FR), la relecture ne retrouve plus le mois et une ligne
+  // doublon est créée à chaque quittance.
+  sheet.getRange('A2:A').setNumberFormat('@');
+  return sheet;
+}
+
+/**
+ * Recalcule la cellule mois × chambre de "Suivi Loyers" : somme des lignes du
+ * journal pour ce mois et cette chambre (plusieurs locataires possibles).
+ * @param {string} moisNom
+ * @param {number} chambreNum — 1, 2 ou 3.
+ * @param {Object[]} entrees — Lignes du journal (lireJournalLoyers).
+ */
+function majCelluleSuiviLoyers(moisNom, chambreNum, entrees) {
+  var sheet = getOrCreateSuiviLoyers();
+  var data = sheet.getDataRange().getValues();
+  var cible = normalizeMoisKey(moisNom);
+  var rowIndex = -1;
+  // Comparaison normalisée : tolère une cellule convertie en date, une casse
+  // ou des espaces différents.
+  for (var i = 1; i < data.length; i++) {
+    if (normalizeMoisKey(data[i][0]) === cible) {
+      rowIndex = i + 1;
+      break;
+    }
+  }
   if (rowIndex === -1) {
-    // Nouvelle ligne pour ce mois
     rowIndex = data.length + 1;
     sheet.getRange(rowIndex, 1).setNumberFormat('@').setValue(moisNom);
     sheet.getRange(rowIndex, 5).setFormula('=B' + rowIndex + '+C' + rowIndex + '+D' + rowIndex);
   }
 
+  var total = 0;
+  for (var e = 0; e < entrees.length; e++) {
+    if (entrees[e].mois === cible && entrees[e].chambre === chambreNum) total += entrees[e].montant;
+  }
   // Chambre 1 → colonne B (2), Chambre 2 → colonne C (3), Chambre 3 → colonne D (4)
-  var chambreNum = parseInt(tenant['Chambre'], 10);
-  var colIndex = chambreNum + 1;
+  sheet.getRange(rowIndex, chambreNum + 1).setValue(Math.round(total * 100) / 100);
+}
 
-  var valeur = (montant !== undefined && montant !== null) ? montant : (parseFloat(chambre['Loyer CC']) || 0);
-  sheet.getRange(rowIndex, colIndex).setValue(valeur);
+/**
+ * Onglet "Journal Loyers", créé au besoin. À la création, l'historique de
+ * "Suivi Loyers" y est importé : aucun montant existant n'est perdu.
+ * @return {Sheet}
+ */
+function getOrCreateJournalLoyers() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(JOURNAL_LOYERS_NOM);
+  if (sheet) return sheet;
+  sheet = creerJournalLoyers(ss);
+  importerHistoriqueSuiviLoyers(sheet);
+  return sheet;
+}
+
+function creerJournalLoyers(ss) {
+  var sheet = ss.insertSheet(JOURNAL_LOYERS_NOM);
+  sheet.appendRow(JOURNAL_LOYERS_HEADERS);
+  sheet.getRange(1, 1, 1, JOURNAL_LOYERS_HEADERS.length).setFontWeight('bold');
+  sheet.setFrozenRows(1);
+  sheet.getRange('A2:A').setNumberFormat('@');
+  sheet.getRange('E:E').setNumberFormat('#,##0.00 €');
+  return sheet;
+}
+
+/**
+ * Lignes du journal.
+ * @param {Sheet} [sheet] — Onglet déjà ouvert ; sinon lu par son nom.
+ * @return {Array<{row:number, mois:string, moisLabel:string, chambre:number,
+ *   locataire:string, dossierId:string, montant:number, source:string}>}
+ *   [] si l'onglet n'existe pas.
+ */
+function lireJournalLoyers(sheet) {
+  sheet = sheet || SpreadsheetApp.getActiveSpreadsheet().getSheetByName(JOURNAL_LOYERS_NOM);
+  if (!sheet) return [];
+  var data = sheet.getDataRange().getValues();
+  var entrees = [];
+  for (var i = 1; i < data.length; i++) {
+    var mois = normalizeMoisKey(data[i][0]);
+    if (!mois) continue;
+    var montant = parseEuro(data[i][4]);
+    entrees.push({
+      row: i + 1,
+      mois: mois,
+      moisLabel: (data[i][0] || '').toString(),
+      chambre: parseInt(data[i][1], 10),
+      locataire: (data[i][2] || '').toString().trim(),
+      dossierId: (data[i][3] || '').toString().trim(),
+      montant: isNaN(montant) ? 0 : montant,
+      source: (data[i][5] || '').toString()
+    });
+  }
+  return entrees;
+}
+
+/**
+ * Lignes de quittance d'un mois : journal s'il existe, sinon historique de
+ * "Suivi Loyers" lu en mémoire (sans rien écrire).
+ * @param {string} moisNom
+ * @return {Object[]} Même forme que lireJournalLoyers.
+ */
+function quittancesEnregistreesPourMois(moisNom) {
+  var cible = normalizeMoisKey(moisNom);
+  var journal = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(JOURNAL_LOYERS_NOM);
+  var entrees = journal ? lireJournalLoyers(journal) : entreesHistoriquesSuiviLoyers();
+  return entrees.filter(function(e) { return e.mois === cible && e.montant > 0; });
+}
+
+/**
+ * true si l'une des lignes vise ce locataire.
+ * Une ligne historique non attribuée (deux locataires possibles sur la chambre
+ * ce mois-là) compte pour chacun : mieux vaut proposer « Renvoyer » qu'envoyer
+ * deux fois.
+ * @param {Object[]} entrees — quittancesEnregistreesPourMois.
+ * @param {Object} tenant — Porte Locataire_Nom, Chambre et éventuellement dossierId.
+ * @return {boolean}
+ */
+function quittanceEnregistreePourLocataire(entrees, tenant) {
+  var dossierId = signatureDossierId(tenant);
+  var chambreNum = parseInt(tenant['Chambre'], 10);
+  for (var i = 0; i < entrees.length; i++) {
+    var e = entrees[i];
+    if (e.dossierId) {
+      if (signatureMemeDossier(e.dossierId, dossierId)) return true;
+    } else if (e.locataire) {
+      if (signatureMemeDossier(signatureDossierId({ Locataire_Nom: e.locataire, Chambre: e.chambre }), dossierId)) return true;
+    } else if (e.chambre === chambreNum) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Montants de l'ancien format de "Suivi Loyers" (une cellule par mois et par
+ * chambre), rattachés au locataire quand un seul occupait la chambre ce mois-là.
+ * Les lignes en double d'un même mois sont fusionnées comme le fait
+ * reparerSuiviLoyers (dernière valeur non nulle).
+ * @return {Object[]} Même forme que lireJournalLoyers (row = 0).
+ */
+function entreesHistoriquesSuiviLoyers() {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SUIVI_LOYERS_NOM);
+  if (!sheet) return [];
+  var data = sheet.getDataRange().getValues();
+  var ordre = [];
+  var parMois = {};
+  for (var i = 1; i < data.length; i++) {
+    var key = normalizeMoisKey(data[i][0]);
+    if (!key) continue;
+    if (!parMois[key]) { parMois[key] = { label: key, montants: [0, 0, 0] }; ordre.push(key); }
+    for (var ch = 0; ch < 3; ch++) {
+      var v = parseEuro(data[i][ch + 1]);
+      if (!isNaN(v) && v > 0) parMois[key].montants[ch] = v;
+    }
+  }
+
+  var locataires = lireLocatairesPourAttribution();
+  var entrees = [];
+  ordre.forEach(function(key) {
+    for (var c = 0; c < 3; c++) {
+      var montant = parMois[key].montants[c];
+      if (!(montant > 0)) continue;
+      var occupant = occupantUniqueDuMois(locataires, c + 1, key);
+      entrees.push({
+        row: 0,
+        mois: key,
+        moisLabel: parMois[key].label,
+        chambre: c + 1,
+        locataire: occupant ? (occupant['Locataire_Nom'] || '').toString().trim() : '',
+        dossierId: occupant ? signatureDossierId(occupant) : '',
+        montant: montant,
+        source: JOURNAL_SOURCE_HISTORIQUE
+      });
+    }
+  });
+  return entrees;
+}
+
+/** Locataires (nom, chambre, dates, dossierId) de l'onglet Locataires. */
+function lireLocatairesPourAttribution() {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Locataires');
+  if (!sheet) return [];
+  var data = sheet.getDataRange().getValues();
+  var headers = data[0].map(function(h) { return h.toString().trim(); });
+  var out = [];
+  for (var r = 1; r < data.length; r++) {
+    var t = {};
+    for (var c = 0; c < headers.length; c++) t[headers[c]] = data[r][c];
+    if ((t['Locataire_Nom'] || '').toString().trim()) out.push(t);
+  }
+  return out;
+}
+
+/**
+ * Seul locataire dont le bail couvre au moins un jour du mois sur cette
+ * chambre, ou null (aucun, ou plusieurs).
+ * @param {Object[]} locataires
+ * @param {number} chambreNum
+ * @param {string} cleMois — ex. "juillet 2026".
+ * @return {Object|null}
+ */
+function occupantUniqueDuMois(locataires, chambreNum, cleMois) {
+  var parts = cleMois.split(' ');
+  var mois = MOIS_FR.indexOf(parts[0]);
+  var annee = parseInt(parts[1], 10);
+  if (mois === -1 || isNaN(annee)) return null;
+  var debutMois = new Date(annee, mois, 1);
+  var finMois = new Date(annee, mois + 1, 0);
+
+  var candidats = locataires.filter(function(t) {
+    if (parseInt(t['Chambre'], 10) !== chambreNum) return false;
+    var debut = t['Date_Début'];
+    var fin = t['Date_Fin'];
+    if (debut instanceof Date && debut > finMois) return false;
+    if (fin instanceof Date && fin < debutMois) return false;
+    return true;
+  });
+  return candidats.length === 1 ? candidats[0] : null;
+}
+
+/**
+ * Importe l'historique de "Suivi Loyers" dans le journal. Idempotent : un
+ * couple mois × chambre déjà présent dans le journal n'est jamais réimporté.
+ * @param {Sheet} journal
+ * @return {{importees:number, attribuees:number, nonAttribuees:string[], dejaPresentes:number}}
+ */
+function importerHistoriqueSuiviLoyers(journal) {
+  var presentes = {};
+  lireJournalLoyers(journal).forEach(function(e) { presentes[e.mois + '|' + e.chambre] = true; });
+
+  var res = { importees: 0, attribuees: 0, nonAttribuees: [], dejaPresentes: 0 };
+  var lignes = [];
+  entreesHistoriquesSuiviLoyers().forEach(function(e) {
+    if (presentes[e.mois + '|' + e.chambre]) { res.dejaPresentes++; return; }
+    lignes.push([e.moisLabel, e.chambre, e.locataire, e.dossierId, e.montant, JOURNAL_SOURCE_HISTORIQUE, new Date()]);
+    res.importees++;
+    if (e.dossierId) res.attribuees++;
+    else res.nonAttribuees.push(e.moisLabel + ', chambre ' + e.chambre);
+  });
+  if (lignes.length) {
+    var debut = journal.getLastRow() + 1;
+    journal.getRange(debut, 1, lignes.length, 1).setNumberFormat('@');
+    journal.getRange(debut, 1, lignes.length, JOURNAL_LOYERS_HEADERS.length).setValues(lignes);
+  }
+  return res;
+}
+
+/**
+ * Migration explicite vers le journal par locataire (menu Réglages). Crée le
+ * journal s'il manque et y importe l'historique ; relancer ne duplique rien.
+ * "Suivi Loyers" n'est pas modifié.
+ * @return {{importees:number, attribuees:number, nonAttribuees:string[], dejaPresentes:number}}
+ */
+function migrerSuiviLoyers() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var journal = ss.getSheetByName(JOURNAL_LOYERS_NOM) || creerJournalLoyers(ss);
+  return importerHistoriqueSuiviLoyers(journal);
 }
 
 

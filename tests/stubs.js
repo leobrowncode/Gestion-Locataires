@@ -269,7 +269,11 @@ class FakeSheet {
     return this._range(1, 1, données.length, nbCol, données);
   }
   getRange(row, col, nbLignes, nbCols) {
-    if (typeof row === 'string') throw new Error('getRange(A1) non simulé');
+    // Plages A1 (« B:E », « A2:A ») : seulement pour la mise en forme.
+    if (typeof row === 'string') {
+      const sansEffet = function() { return this; };
+      return { setNumberFormat: sansEffet, setFontWeight: sansEffet, setFontColor: sansEffet };
+    }
     nbLignes = nbLignes || 1;
     nbCols = nbCols || 1;
     this._assurerTaille(row + nbLignes - 1, col + nbCols - 1);

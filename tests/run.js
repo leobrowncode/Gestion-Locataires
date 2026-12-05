@@ -2213,6 +2213,151 @@ test('panneau : ligne active hors onglet Locataires → 0', () => {
 });
 
 // ---------------------------------------------------------------------------
+// Suivi des loyers : journal par locataire
+// ---------------------------------------------------------------------------
+
+const { FakeSheet } = require('./stubs');
+
+/** Deux locataires successifs sur la chambre 2 en septembre 2026. */
+function locatairesRotation() {
+  return [
+    Object.assign(locataireBase(), {
+      'Date_Début': new Date(2026, 2, 1), 'Date_Fin': new Date(2026, 8, 12)
+    }),
+    Object.assign(locataireBase(), {
+      Locataire_Nom: 'MARTIN Paul', EMAIL: 'paul.martin@example.com',
+      'Date_Début': new Date(2026, 8, 15), 'Date_Fin': ''
+    })
+  ];
+}
+
+function journal(env) {
+  const sheet = env.onglets.get('Journal Loyers');
+  return sheet ? sheet.valeurs.slice(1) : [];
+}
+
+/** Cellule mois × chambre de la vue « Suivi Loyers ». */
+function celluleSuivi(env, mois, chambre) {
+  const ligne = env.onglets.get('Suivi Loyers').valeurs.find((l) => l[0] === mois);
+  return ligne ? ligne[chambre] : undefined;
+}
+
+test('suivi des loyers : deux locataires sur la même chambre le même mois, aucun écrasement', () => {
+  const env = harness.creerEnvironnement({ locataires: locatairesRotation() });
+  const [marie, paul] = [env.ctx.getTenantByRow(2), env.ctx.getTenantByRow(3)];
+  const chambre = env.ctx.getChambreData(2);
+
+  env.ctx.addSuiviLoyer(marie, chambre, 'septembre 2026', 224);
+  env.ctx.addSuiviLoyer(paul, chambre, 'septembre 2026', 299);
+
+  assertEgal(journal(env).length, 2, 'une ligne par locataire');
+  assertEgal(journal(env).map((l) => l[2]).join(' | '), 'DUPONT Marie | MARTIN Paul', 'locataires distincts');
+  assertEgal(celluleSuivi(env, 'septembre 2026', 2), 523, 'la vue additionne les deux loyers');
+
+  env.ctx.addSuiviLoyer(marie, chambre, 'septembre 2026', 230);
+  assertEgal(journal(env).length, 2, 'un renvoi met à jour la ligne du locataire');
+  assertEgal(journal(env)[0][4], 230, 'nouveau montant de Marie');
+  assertEgal(celluleSuivi(env, 'septembre 2026', 2), 529, 'vue recalculée');
+});
+
+test('suivi des loyers : « déjà envoyée » vise le bon locataire', () => {
+  const env = harness.creerEnvironnement({ locataires: locatairesRotation() });
+  const cible = env.ctx.getMoisQuittanceCible().label;
+  const [marie, paul] = [env.ctx.getTenantByRow(2), env.ctx.getTenantByRow(3)];
+
+  env.ctx.addSuiviLoyer(marie, env.ctx.getChambreData(2), cible, 560);
+
+  assert(env.ctx.webQuittanceDejaEnvoyee(marie), 'Marie : déjà envoyée');
+  assert(!env.ctx.webQuittanceDejaEnvoyee(paul), 'Paul, même chambre : pas encore envoyée');
+  const liste = env.ctx.webGetTenants();
+  assertEgal(liste.find((t) => t.nom === 'DUPONT Marie').quittanceMois, true, 'badge Marie');
+  assertEgal(liste.find((t) => t.nom === 'MARTIN Paul').quittanceMois, false, 'badge Paul');
+});
+
+/** Ancien format : une cellule par mois et par chambre, avec les défauts connus. */
+function ancienSuivi() {
+  return new FakeSheet('Suivi Loyers', [
+    ['Mois', 'Chambre 1', 'Chambre 2', 'Chambre 3', 'Total'],
+    ['août 2026', '', 560, '', '=B2+C2+D2'],
+    ['septembre 2026', 580, 299, '', '=B3+C3+D3'],
+    // Mois converti en date par Sheets + ligne en double d'un même mois
+    [new Date(2026, 9, 1), '', 560, '', '=B4+C4+D4'],
+    ['octobre 2026', '', '', 460, '=B5+C5+D5']
+  ]);
+}
+
+test('migration du suivi des loyers : aucun montant perdu, rattachement prudent', () => {
+  const env = harness.creerEnvironnement({ locataires: locatairesRotation() });
+  env.onglets.set('Suivi Loyers', ancienSuivi());
+  const avant = JSON.stringify(env.onglets.get('Suivi Loyers').valeurs);
+
+  const res = env.ctx.migrerSuiviLoyers();
+
+  assertEgal(res.importees, 5, 'cinq montants (doublon d\'octobre fusionné)');
+  const lignes = journal(env);
+  const total = lignes.reduce((s, l) => s + l[4], 0);
+  assertEgal(total, 560 + 580 + 299 + 560 + 460, 'somme identique à l\'ancien suivi');
+  const aout = lignes.find((l) => l[0] === 'août 2026');
+  assertEgal(aout[2], 'DUPONT Marie', 'seule occupante en août : rattachée');
+  const sept = lignes.find((l) => l[0] === 'septembre 2026' && l[1] === 2);
+  assertEgal(sept[2], '', 'deux occupants en septembre : non attribuée');
+  assertContient(res.nonAttribuees.join(' | '), 'septembre 2026, chambre 2', 'signalée à vérifier');
+  assertEgal(JSON.stringify(env.onglets.get('Suivi Loyers').valeurs), avant, 'Suivi Loyers inchangé');
+});
+
+test('migration du suivi des loyers : idempotente', () => {
+  const env = harness.creerEnvironnement({ locataires: locatairesRotation() });
+  env.onglets.set('Suivi Loyers', ancienSuivi());
+  env.ctx.migrerSuiviLoyers();
+  const apresPremiere = JSON.stringify(journal(env).map((l) => l.slice(0, 6)));
+
+  const res = env.ctx.migrerSuiviLoyers();
+  assertEgal(res.importees, 0, 'rien de réimporté');
+  assertEgal(res.dejaPresentes, 5, 'tout est déjà présent');
+  assertEgal(JSON.stringify(journal(env).map((l) => l.slice(0, 6))), apresPremiere, 'journal inchangé');
+});
+
+test('migration du suivi des loyers : automatique à la première quittance', () => {
+  const env = harness.creerEnvironnement({ locataires: locatairesRotation() });
+  env.onglets.set('Suivi Loyers', ancienSuivi());
+  const paul = env.ctx.getTenantByRow(3);
+
+  env.ctx.addSuiviLoyer(paul, env.ctx.getChambreData(2), 'novembre 2026', 560);
+
+  assertEgal(journal(env).length, 6, 'historique importé + nouvelle quittance');
+  assertEgal(celluleSuivi(env, 'août 2026', 2), 560, 'mois anciens intacts');
+  assertEgal(celluleSuivi(env, 'novembre 2026', 2), 560, 'nouveau mois inscrit');
+});
+
+test('suivi des loyers : sans journal, la lecture se fait sur l\'ancien suivi sans rien écrire', () => {
+  const env = harness.creerEnvironnement({ locataires: locatairesRotation() });
+  env.onglets.set('Suivi Loyers', ancienSuivi());
+  const [marie, paul] = [env.ctx.getTenantByRow(2), env.ctx.getTenantByRow(3)];
+
+  const aout = env.ctx.quittancesEnregistreesPourMois('août 2026');
+  assert(env.ctx.quittanceEnregistreePourLocataire(aout, marie), 'août : Marie');
+  assert(!env.ctx.quittanceEnregistreePourLocataire(aout, paul), 'août : pas Paul');
+
+  // Ligne non attribuée : comptée pour chacun, mieux vaut « Renvoyer » qu'un doublon.
+  const sept = env.ctx.quittancesEnregistreesPourMois('septembre 2026');
+  assert(env.ctx.quittanceEnregistreePourLocataire(sept, marie), 'septembre : Marie');
+  assert(env.ctx.quittanceEnregistreePourLocataire(sept, paul), 'septembre : Paul');
+  assert(!env.onglets.has('Journal Loyers'), 'aucun onglet créé par une lecture');
+});
+
+test('suivi des loyers : une ligne historique complétée à la main est rattachée', () => {
+  const env = harness.creerEnvironnement({ locataires: locatairesRotation() });
+  env.onglets.set('Suivi Loyers', ancienSuivi());
+  env.ctx.migrerSuiviLoyers();
+  const ligne = env.onglets.get('Journal Loyers').valeurs.find((l) => l[0] === 'septembre 2026' && l[1] === 2);
+  ligne[2] = 'MARTIN Paul';
+
+  const sept = env.ctx.quittancesEnregistreesPourMois('septembre 2026');
+  assert(env.ctx.quittanceEnregistreePourLocataire(sept, env.ctx.getTenantByRow(3)), 'Paul');
+  assert(!env.ctx.quittanceEnregistreePourLocataire(sept, env.ctx.getTenantByRow(2)), 'plus Marie');
+});
+
+// ---------------------------------------------------------------------------
 // Exécution
 // ---------------------------------------------------------------------------
 
