@@ -32,7 +32,7 @@ flowchart LR
   end
 
   subgraph Google["Services Google"]
-    SHEET[("Google Sheet<br/>Locataires, Chambres, Config,<br/>Templates, Suivi Loyers,<br/>SignatureRequests,<br/>Comptabilité, Bilan Charges")]
+    SHEET[("Google Sheet<br/>Locataires, Chambres, Config,<br/>Templates, Journal Loyers,<br/>Suivi Loyers, SignatureRequests,<br/>Comptabilité, Bilan Charges")]
     DRIVE[("Drive<br/>LOCATAIRES/&lt;Nom&gt;/<br/>Quittances, Signature, OLD")]
     DOCS["Docs<br/>modèles et Docs de travail"]
     GMAIL["Gmail<br/>brouillons, envoi direct"]

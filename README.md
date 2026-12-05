@@ -36,7 +36,8 @@ préavis, archivage — plus un module de comptabilité des charges.
 | `Chambres` | Une ligne par chambre : surface, loyer HC, charges, loyer CC, caution, inventaire du mobilier |
 | `Config` | Paires clé/valeur : identité du bailleur, adresse du bien, IDs des templates et dossiers Drive |
 | `Templates` | Emails (objet + corps HTML) avec placeholders `{{Variable}}` |
-| `Suivi Loyers` | Loyers encaissés, un mois par ligne, une colonne par chambre — alimenté à chaque quittance |
+| `Journal Loyers` | Une ligne par quittance (mois, chambre, locataire, montant) : source de vérité, alimentée à chaque quittance |
+| `Suivi Loyers` | Vue mensuelle, un mois par ligne, une colonne par chambre (somme du journal) |
 | `SignatureRequests` | Campagnes de signature : type, statut, identifiants Documenso, empreintes des PDF, fichiers signés |
 | `Comptabilité` | Charges : date, catégorie, description, montant, chambre, justificatif |
 | `Bilan Charges` | Synthèse recalculée à la demande : total annuel par catégorie + tableau mois × catégorie |
@@ -65,6 +66,9 @@ Les quatre derniers onglets sont créés automatiquement à la première utilisa
 7. **Déclencheurs** (optionnel) : menu *Réglages ▸ Installer les déclencheurs automatiques*
    (archivage mensuel vers `LOCATAIRES/OLD` et suivi horaire des signatures). Équivaut à exécuter
    `installerTriggerArchivage` et `installerTriggerSignatures` depuis l'éditeur.
+   Après une mise à jour depuis une version antérieure : *Réglages ▸ Migrer les données* (une
+   fois, relançable sans risque) copie l'historique de `Suivi Loyers` dans `Journal Loyers` et
+   efface les liens de signature stockés.
 8. **Signature électronique** (optionnel) — token Documenso dans les propriétés de script,
    marqueurs internes (`[[SIGNATURE_BAILLEUR_BAIL]]`, `[[DATE_LOCATAIRE_SORTIE]]`…) à ajouter dans
    les cellules de signature des modèles de bail et d'EDL, puis exécuter une fois
@@ -87,7 +91,7 @@ un nouveau fichier. Le suivi tourne chaque heure : dès qu'une enveloppe est sig
 le certificat et la piste d'audit sont archivés dans le dossier Drive du locataire.
 
 **Chaque mois** — à réception du virement, un bouton par colocataire dans la web app génère la
-quittance, l'enregistre dans `Suivi Loyers` et l'envoie. Le premier loyer (entrée en cours de mois)
+quittance, l'enregistre dans `Journal Loyers` (et la vue `Suivi Loyers`) et l'envoie. Le premier loyer (entrée en cours de mois)
 et le dernier (mois de sortie) sont proratisés automatiquement.
 
 **Fin de location** — saisir `Date_Fin` ▸ répondre au préavis (consignes de ménage, dernier loyer,

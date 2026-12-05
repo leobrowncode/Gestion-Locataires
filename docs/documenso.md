@@ -185,8 +185,9 @@ Convention fixe, non configurable :
 L'enveloppe est créée avec `meta.signingOrder = "SEQUENTIAL"` : Documenso ne sollicite le locataire
 qu'une fois le bailleur passé.
 
-Après distribution, l'URL de signature du bailleur est conservée (`bailleurSigningUrl`) et alimente
-le bouton **Signer maintenant** de la web app. Ce bouton **ouvre** la page Documenso du bailleur —
+Après distribution, l'URL de signature du bailleur n'est **pas** conservée : c'est un lien porteur
+(qui permet de signer à sa place). Le bouton **Signer maintenant** de la web app la relit chez
+Documenso à chaque clic (`webGetSigningUrlBailleur` → `getSigningLinks`). Ce bouton **ouvre** la page Documenso du bailleur —
 le système ne signe jamais à sa place. L'interface de signature n'est pas intégrée dans la web app
 (cela demanderait un forfait supérieur) : une redirection suffit.
 
@@ -399,7 +400,7 @@ Une ligne par campagne. Créé automatiquement à la première demande.
 | `bailleurRecipientId` / `locataireRecipientId` | Identifiants Documenso des destinataires |
 | `bailleurEmail` / `locataireEmail` | Adresses au moment de l'envoi |
 | `status` | Cf. §7 |
-| `bailleurSigningUrl` | Lien « Signer maintenant » du bailleur |
+| `bailleurSigningUrl` | Toujours vide (colonne gardée pour ne pas décaler les suivantes) ; le lien est relu à la demande et les anciennes valeurs sont effacées par `purgerLiensSignatureStockes` |
 | `bailleurSignedAt` / `locataireSignedAt` / `completedAt` | Horodatages |
 | `signedPdfFileIds` | PDF signés archivés, par document (`BAIL=…` ; `EDL=…`) |
 | `auditMetadataFileId` | Certificat de signature / journal d'audit |

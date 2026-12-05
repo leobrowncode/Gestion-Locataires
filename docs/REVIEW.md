@@ -15,7 +15,8 @@ livrée dans la même PR. Graphe des dépendances : [`ARCHITECTURE.md`](ARCHITEC
 Le projet est sain et plus mûr que la moyenne des scripts Apps Script : séparation transport /
 métier pour Documenso, idempotence sérieuse de la signature (verrou, identifiant externe
 déterministe, trace avant appel réseau), aucun secret dans le dépôt, 95 tests hors ligne qui
-chargent le vrai code. Les points faibles se concentrent sur trois zones :
+chargent le vrai code (118 après cette PR). Les points faibles se concentraient sur trois zones,
+toutes traitées par cette PR :
 
 1. **Le suivi des loyers est indexé par chambre, pas par locataire.** C'est le défaut le plus
    gênant avec des rotations fréquentes (cf. §4.1).
@@ -28,10 +29,10 @@ chargent le vrai code. Les points faibles se concentrent sur trois zones :
 
 | # | Problème | Gravité | Où |
 |---|---|---|---|
-| 1 | Rotation dans le mois : la quittance du nouveau locataire écrase le loyer proratisé du sortant dans `Suivi Loyers`, et la web app affiche la quittance du nouveau comme « déjà envoyée » | Haute | `Code.gs:800`, `WebApp.gs:123` |
-| 2 | Import CSV bancaire : les crédits (loyers reçus) sont importés comme charges (`Math.abs`), et les mots-clés `lcl`, `boursorama`, `echeance pret`… classent la mensualité entière (capital compris) en « Intérêts d'emprunt », en doublon avec l'import du tableau d'amortissement | Haute (fiscal) | `Code_Compta.gs:310`, `Code_Compta.gs:33` |
+| 1 | Rotation dans le mois : la quittance du nouveau locataire écrase le loyer proratisé du sortant dans `Suivi Loyers`, et la web app affiche la quittance du nouveau comme « déjà envoyée » | Haute (corrigé dans cette PR, §4.1) | `Code.gs:800`, `WebApp.gs:123` |
+| 2 | Import CSV bancaire : les crédits (loyers reçus) sont importés comme charges (`Math.abs`), et les mots-clés `lcl`, `boursorama`, `echeance pret`… classent la mensualité entière (capital compris) en « Intérêts d'emprunt », en doublon avec l'import du tableau d'amortissement | Haute, fiscal (corrigé dans cette PR, §4.3) | `Code_Compta.gs:310`, `Code_Compta.gs:33` |
 | 3 | « Quittance 1 clic » sans verrou : deux appuis rapprochés (ou deux appareils) envoient deux emails au locataire | Moyenne (corrigé dans cette PR) | `WebApp.gs:498` |
-| 4 | Le lien « Signer maintenant » du bailleur (lien porteur, qui permet de signer à sa place) est stocké en clair dans l'onglet `SignatureRequests`, et la web app autorise l'affichage dans n'importe quel cadre (`ALLOWALL`) | Moyenne (sécurité) | `Signature.gs:1602`, `WebApp.gs:29` |
+| 4 | Le lien « Signer maintenant » du bailleur (lien porteur, qui permet de signer à sa place) est stocké en clair dans l'onglet `SignatureRequests`, et la web app autorise l'affichage dans n'importe quel cadre (`ALLOWALL`) | Moyenne, sécurité (corrigé dans cette PR, §5.1 et §5.2) | `Signature.gs:1602`, `WebApp.gs:29` |
 | 5 | Injection HTML dans l'aperçu d'import CSV : le libellé bancaire est inséré via `innerHTML` | Basse (corrigé dans cette PR) | `Compta_CSV.html:444` |
 
 ---
@@ -48,7 +49,7 @@ infrastructure externe hormis Documenso.
 | Métier locatif | `Code.gs` | Bail, EDL, quittances, attestation, emails, suivi des loyers, archivage |
 | Signature | `Signature.gs` + `Documenso.gs` | Campagnes, marqueurs, idempotence, suivi, archivage des PDF signés ; client HTTP pur |
 | Compta | `Code_Compta.gs` | Saisie des charges, imports CSV, bilan |
-| Données | Onglets `Locataires`, `Chambres`, `Config`, `Templates`, `Suivi Loyers`, `SignatureRequests`, `Comptabilité`, `Bilan Charges` | Le Sheet est la seule source de vérité |
+| Données | Onglets `Locataires`, `Chambres`, `Config`, `Templates`, `Journal Loyers`, `Suivi Loyers`, `SignatureRequests`, `Comptabilité`, `Bilan Charges` | Le Sheet est la seule source de vérité |
 | Stockage | Drive : `LOCATAIRES/<Nom>/`, `Quittances/`, `Signature/`, `_Justificatifs/`, `OLD/` | PDF générés et archivés |
 
 Points forts :
@@ -75,6 +76,7 @@ Points forts :
 | Loyers | Quittance d'un mois (brouillon), quittances groupées, quittance 1 clic (envoi direct) | ✓ | ✓ |
 | Loyers | Premier / dernier loyer proratisés automatiquement | ✓ | ✓ |
 | Loyers | Réparation de l'onglet `Suivi Loyers` | ✓ | - |
+| Loyers | Migration de l'historique vers `Journal Loyers` (ajouté dans cette PR) | ✓ | - |
 | Sortie | Réponse au préavis (brouillon) | ✓ | - (ajouté dans cette PR) |
 | Sortie | Lien de l'EDL à l'ami (brouillon) | ✓ | - (ajouté dans cette PR) |
 | Sortie | Archivage des dossiers inactifs vers `OLD` (menu + déclencheur mensuel) | ✓ | - |
@@ -92,9 +94,25 @@ dernier loyer proratisé du premier. Symétriquement, `webGetTenants` (`WebApp.g
 « quittance déjà envoyée » de la seule présence d'un montant dans la colonne de la chambre : le
 nouveau locataire apparaît comme déjà quittancé, et son bouton passe en gris.
 
-Piste : une ligne par quittance (mois, chambre, locataire / `dossierId`, montant) et un tableau
-croisé pour la vue mensuelle, ou a minima une cellule qui additionne et une note par locataire.
-Hors périmètre de cette PR (changement de modèle de données, à valider).
+Corrigé dans cette PR :
+
+- nouvel onglet **`Journal Loyers`**, source de vérité : une ligne par quittance (mois, chambre,
+  locataire, `dossierId`, montant, source, date). Une quittance renvoyée au même locataire met à
+  jour sa ligne ; celle d'un autre locataire de la même chambre s'ajoute ;
+- `Suivi Loyers` garde sa forme (mois × chambre + Total) : chaque cellule touchée est recalculée
+  comme la **somme** des lignes du journal. Sortie le 12 et entrée le 15 donnent deux lignes au
+  journal et une cellule égale à la somme des deux loyers proratisés ;
+- « déjà envoyée » (badge de la web app et garde de la quittance 1 clic) se calcule **par
+  locataire** (`quittanceEnregistreePourLocataire`, comparaison par `dossierId`) ;
+- migration sans perte (`migrerSuiviLoyers`, idempotente) : l'historique de `Suivi Loyers` est
+  copié dans le journal, automatiquement à la première quittance ou via Réglages ▸ « Migrer les
+  données ». Un montant n'est rattaché à un locataire que si la chambre n'avait qu'un occupant
+  ce mois-là ; sinon il reste sans locataire, est listé dans le compte rendu et compte comme
+  « déjà envoyée » pour tous les occupants de la chambre (mieux vaut « Renvoyer » qu'un doublon).
+  `Suivi Loyers` n'est jamais modifié par la migration.
+
+Limite connue : un renvoi forcé sur un mois historique non attribué ajoute une ligne au lieu de
+remplacer l'ancienne. Compléter la colonne `Locataire` du journal pour ces lignes l'évite.
 
 ### 4.2 Quittance 1 clic sans verrou (moyenne)
 
@@ -133,8 +151,23 @@ Autres écarts sur le même flux :
   catégorie saisie à la main disparaît du bilan), et produit un tableau mensuel pour **chaque**
   année, contrairement à ce que décrit `CLAUDE.md`.
 
-Piste : ignorer les montants positifs par défaut (ou les proposer décochés), retirer les noms de
-banques des mots-clés et proposer la mensualité de prêt décochée avec un avertissement.
+Corrigé dans cette PR (crédits et mensualités) :
+
+- `parseCSVBanque` lit le **sens** des montants (réglage « Sens » de l'étape 2 : automatique,
+  montant signé, colonne des débits). En montant signé, les crédits sont ignorés ; la détection
+  automatique choisit ce mode dès qu'un montant négatif apparaît. Le nombre de crédits écartés est
+  affiché ;
+- les **mensualités de prêt** (échéance, mensualité, remboursement de prêt ou de crédit) sont
+  écartées de l'import et comptées à part. Plus aucun mot-clé ne mène à « Intérêts d'emprunt »
+  (noms de banque retirés) ;
+- la catégorie « Intérêts d'emprunt » est **réservée au tableau d'amortissement** :
+  `importerLignesCSV` la refuse et l'aperçu CSV ne la propose plus ;
+- Comptabilité ▸ « Vérifier les intérêts d'emprunt » liste, sans rien modifier, les lignes
+  d'intérêts déjà saisies hors tableau d'amortissement et les mois en double, pour nettoyer
+  l'existant à la main.
+
+Restent ouverts : la fragilité des sous-chaînes (`free`), et `genererBilan` (catégories hors
+liste, tableau mensuel par année).
 
 ### 4.4 Autres bugs constatés
 
@@ -163,18 +196,21 @@ banques des mots-clés et proposer la mensualité de prêt décochée avec un av
 - Aucun secret dans le dépôt : le token Documenso est lu dans les propriétés de script, jamais
   journalisé, expurgé des messages d'erreur. `npm run lint` le vérifie.
 - Aucun identifiant Drive, adresse ou identité réelle dans le code ou la documentation.
-- **Risque** : `bailleurSigningUrl` (lien de signature du bailleur) est écrit en clair dans
-  `SignatureRequests` (`Signature.gs:1602`). Toute personne avec qui le Sheet est partagé peut
-  signer à la place du bailleur. Piste : le stocker en propriété de script (clé par
-  `signatureRequestId`) ou le relire à la demande via `getSigningLinks`, ce que
-  `webGetSigningUrlBailleur` sait déjà faire.
+- **Risque (corrigé dans cette PR)** : `bailleurSigningUrl` (lien de signature du bailleur)
+  était écrit en clair dans `SignatureRequests` (`Signature.gs:1602`). Toute personne avec qui le
+  Sheet est partagé pouvait signer à la place du bailleur. Le lien n'est plus stocké nulle part :
+  `webGetSigningUrlBailleur` le relit chez Documenso (`getSigningLinks`) à chaque clic sur
+  « Signer maintenant ». La colonne reste en place (colonnes positionnelles) mais vide ;
+  `purgerLiensSignatureStockes` efface les anciennes valeurs à chaque actualisation des statuts
+  et via Réglages ▸ « Migrer les données ». Les anciennes valeurs restent visibles dans
+  l'historique des versions du Sheet : annuler et renvoyer une campagne en attente du bailleur
+  si le Sheet a été partagé.
 
 ### 5.2 Web app
 
-- `doGet` pose `XFrameOptionsMode.ALLOWALL` (`WebApp.gs:29`) : la page peut être affichée dans un
-  cadre d'un autre site (clickjacking). L'accès étant limité au propriétaire, le risque est
-  faible, mais rien ne justifie `ALLOWALL` pour une PWA ouverte directement. À valider avant de
-  changer (un raccourci d'écran d'accueil peut en dépendre).
+- `doGet` posait `XFrameOptionsMode.ALLOWALL` (`WebApp.gs:29`) : la page pouvait être affichée
+  dans un cadre d'un autre site (clickjacking). Retiré dans cette PR : la web app s'ouvre
+  directement (navigateur ou raccourci d'écran d'accueil), sans iframe tierce.
 - Les wrappers `web*` font confiance au numéro de ligne envoyé par le client : correct tant que
   l'accès reste « Moi uniquement ».
 
@@ -259,10 +295,10 @@ et §5.5ter).
 
 | Priorité | Action | Effort |
 |---|---|---|
-| P1 | Suivi des loyers par quittance (locataire + chambre + mois) au lieu d'une cellule par chambre | Modèle de données de `Suivi Loyers` + `addSuiviLoyer` + `webGetTenants` + migration |
-| P1 | Import CSV : ignorer les crédits, retirer les noms de banques des mots-clés intérêts | `parseCSVBanque`, `MOTS_CLES_CATEGORIE`, aperçu |
+| P1 | ~~Suivi des loyers par quittance (locataire + chambre + mois)~~ (fait dans cette PR) | `Journal Loyers`, `addSuiviLoyer`, `webGetTenants`, `migrerSuiviLoyers` |
+| P1 | ~~Import CSV : ignorer les crédits et les mensualités de prêt~~ (fait dans cette PR) | `parseCSVBanque`, `MOTS_CLES_CATEGORIE`, aperçu |
 | P2 | ~~Verrou `LockService` sur la quittance 1 clic~~ (fait dans cette PR) | `webEnvoyerQuittanceDirecte` |
-| P2 | Ne plus stocker `bailleurSigningUrl` dans le Sheet, revoir `ALLOWALL` | `Signature.gs`, `WebApp.gs` |
+| P2 | ~~Ne plus stocker `bailleurSigningUrl` dans le Sheet, retirer `ALLOWALL`~~ (fait dans cette PR) | `Signature.gs`, `WebApp.gs` |
 | P2 | Factoriser le flux de quittance (4 copies) | `Code.gs`, `WebApp.gs` |
 | P3 | Nettoyage des PDF non signés une seule fois par campagne | `nettoyerPdfsDejaSignes` |
 | P3 | Écritures par lot dans les imports compta | `importerLignesCSV`, `importerInteretsCredit` |

@@ -48,10 +48,12 @@ fonctions appelées n'ont pas changé ; seuls les libellés et le rangement ont 
 - **Documents bail et EDL** ▸ Générer bail + EDL · Générer le bail · Générer l'état des lieux ·
   ───── · Envoyer en signature · Actualiser les statuts de signature · Annuler une demande de signature
 - **Comptabilité** ▸ Ajouter une charge · Importer un relevé bancaire (CSV) · Importer un tableau
-  d'amortissement · Actualiser le bilan des charges
+  d'amortissement · Actualiser le bilan des charges · Vérifier les intérêts d'emprunt
+  (`menuVerifierInterets`)
 - ─────
 - **Réglages** (actions rares) ▸ Archiver les dossiers inactifs · Réparer le suivi des loyers ·
-  Installer les déclencheurs automatiques (`menuInstallerDeclencheurs`)
+  Migrer les données (loyers, liens de signature) (`menuMigrerDonnees`) · Installer les
+  déclencheurs automatiques (`menuInstallerDeclencheurs`)
 
 ### 2.3 Dossiers Google Drive (référencés via IDs en Config)
 
@@ -261,14 +263,36 @@ Attestation annuelle confirmant que le locataire a réglé sa quote-part d'assur
 - `{{Date_Generation}}` et `{{Assurance}}` : injectées par `generateAttestationAssurance` (date du jour, montant formaté).
 - `{{Année_en_cours}}`, `{{Assurance_Periode}}` (`Date_Début au Date_Fin`), `{{Assurance_Date_Paiement}}` (= `Date_Début`) : injectées par `createAttestationAssuranceDraft` dans **l'email seulement**, pas dans le Docx.
 
-### 3.5 Onglet `Suivi Loyers` (créé automatiquement)
+### 3.5 Onglets `Journal Loyers` et `Suivi Loyers` (créés automatiquement)
 
-Créé par `addSuiviLoyer()` à la première quittance. Structure :
+**`Journal Loyers`** est la source de vérité des loyers quittancés : **une ligne par quittance**
+(mois, chambre, locataire). Colonnes (`JOURNAL_LOYERS_HEADERS`) :
+
+| Mois | Chambre | Locataire | dossierId | Montant | Source | Enregistré le |
+|---|---|---|---|---|---|---|
+
+- `addSuiviLoyer()` y écrit chaque quittance : même mois + même dossier (`signatureMemeDossier`)
+  → la ligne est mise à jour (renvoi) ; autre locataire de la même chambre → nouvelle ligne.
+- `Source` = `QUITTANCE` (écrite par une quittance) ou `HISTORIQUE` (copiée de l'ancien suivi).
+- « Quittance déjà envoyée » se lit **par locataire** : `quittancesEnregistreesPourMois` +
+  `quittanceEnregistreePourLocataire` (par `dossierId`, sinon par nom ; une ligne historique sans
+  locataire compte pour tous les occupants de la chambre, par prudence).
+
+**`Suivi Loyers`** reste la vue mensuelle :
 
 | Mois | Chambre 1 | Chambre 2 | Chambre 3 | Total |
 |---|---|---|---|---|
 
+Chaque cellule touchée par une quittance est recalculée comme la **somme** des lignes du journal
+pour ce mois et cette chambre (rotation dans le mois = deux loyers additionnés, plus d'écrasement).
 `Total` est une formule `=B+C+D`. Format euros sur les colonnes B-E.
+
+**Migration** (`migrerSuiviLoyers`, idempotente) : à la création du journal (première quittance
+après mise à jour, ou menu Réglages ▸ Migrer les données), l'historique de `Suivi Loyers` est
+copié avec la source `HISTORIQUE`. Un montant n'est rattaché à un locataire que si la chambre
+n'avait qu'un occupant ce mois-là (`occupantUniqueDuMois`, d'après `Date_Début` / `Date_Fin`) ;
+sinon la colonne `Locataire` reste vide, à compléter à la main. `Suivi Loyers` n'est jamais
+modifié par la migration ; relancer n'importe rien de nouveau.
 
 ### 3.6 Onglet `Comptabilité` (créé via `getOrCreateComptaSheet()` / `initComptaSheet()`)
 
@@ -299,6 +323,16 @@ rangé dans `LOCATAIRES/_Justificatifs/<année>/<MM>/` (`getOrCreateJustifFolder
   (dictionnaire `MOTS_CLES_CATEGORIE` : `edf`/`engie` → Électricité, `leroy merlin` → Travaux, etc.),
   puis `importerLignesCSV` écrit dans `Comptabilité`. Dédoublonnage par date + montant + description
   (`getExistingCharges` / `isDuplicate`).
+  - **Sens des montants** (`mapping.sens`) : `signe` (débits négatifs → les **crédits**, loyers
+    reçus compris, sont ignorés), `debit` (colonne des débits, montants positifs), ou `auto`
+    (`signe` dès qu'un montant négatif apparaît). Retour : `{rows, dupeCount, creditCount,
+    pretCount, sens}`.
+  - **Mensualités de prêt** (`estMensualitePret`, `MOTS_CLES_MENSUALITE_PRET`) : écartées. La
+    mensualité contient du capital ; seuls les intérêts du tableau d'amortissement sont déductibles.
+  - **`Intérêts d'emprunt` (`CATEGORIE_INTERETS`) est réservée au tableau d'amortissement** :
+    aucun mot-clé n'y mène, `getCategoriesList` ne la propose pas, `importerLignesCSV` la refuse.
+  - `menuVerifierInterets` / `interetsAVerifier` : liste (sans rien modifier) les lignes d'intérêts
+    hors tableau d'amortissement (description sans `MM/AAAA` final) et les mois en double.
 - **Import tableau d'amortissement** (`menuImporterAmortissement` → `Compta_Amort.html`) :
   `parseAmortissementCSV` puis `importerInteretsCredit` n'importe **que la part intérêts** de chaque
   échéance, en catégorie `Intérêts d'emprunt` (le capital remboursé n'est pas une charge déductible).
@@ -325,7 +359,7 @@ Une ligne par **campagne** de signature. Colonnes (`SIGNATURE_HEADERS`) :
 | `bailleurRecipientId` / `locataireRecipientId` | Identifiants Documenso des destinataires |
 | `bailleurEmail` / `locataireEmail` | Adresses au moment de l'envoi |
 | `status` | Cf. statuts ci-dessous |
-| `bailleurSigningUrl` | Lien « Signer maintenant » du bailleur |
+| `bailleurSigningUrl` | **Toujours vide** : colonne gardée pour ne pas décaler les suivantes. Le lien du bailleur (porteur d'un jeton) n'est jamais stocké ; il est relu chez Documenso à chaque clic (`webGetSigningUrlBailleur`). `purgerLiensSignatureStockes` efface les valeurs écrites par d'anciennes versions |
 | `bailleurSignedAt` / `locataireSignedAt` / `completedAt` | Horodatages |
 | `signedPdfFileIds` | PDF signés archivés, par document (`BAIL=… ; EDL=…`) |
 | `auditMetadataFileId` | Certificat de signature / journal d'audit |
@@ -440,7 +474,8 @@ Deux chemins partagent le même builder `buildQuittanceEmail` (objet + corps HTM
 - Si premier loyer : recalcule HC/Charges/CC pour que le récap dans l'email corresponde au PDF.
 
 ### 5.5bis Quittance 1 clic — envoi direct (web app)
-- `webEnvoyerQuittanceDirecte(row)` : génère la quittance du **mois en cours**, met à jour `Suivi Loyers`, puis **envoie directement** l'email via `sendQuittanceEmail` (aucun brouillon).
+- `webEnvoyerQuittanceDirecte(row)` : génère la quittance du **mois cible**, l'enregistre (`Journal Loyers` + `Suivi Loyers`), puis **envoie directement** l'email via `sendQuittanceEmail` (aucun brouillon).
+- Anti-doublon : refusé sans `force` si la quittance du mois cible est déjà enregistrée **pour ce locataire** (`webQuittanceDejaEnvoyee(tenant)`) ; un autre locataire de la même chambre n'est pas bloqué.
 - Garde-fou : refusé si colocataire inactif (`isTenantParti`) ou sans email.
 - Verrou : `webEnvoyerQuittanceDirecte(row, force)` prend `LockService.getScriptLock()` (30 s) puis délègue à `envoyerQuittanceDirecteSousVerrou`. Deux clics rapprochés (téléphone + panneau) ne peuvent plus envoyer deux emails ni écrire deux fois le suivi.
 - Côté UI : la section « Quittances » liste un bouton « Envoyer » par coloc actif ; clic → pop-up `confirm()` (« Envoi immédiat, PAS de brouillon ») → envoi immédiat seulement si OK.
@@ -655,7 +690,12 @@ Une campagne `CANCELLED` ou `REJECTED` ne protège rien : elle ne bloque pas la 
 | `getEmailTemplate(name)` | Lit `{objet, corps}` depuis l'onglet Templates |
 | `replaceEmailPlaceholders(text, tenant, config, chambre)` | Remplace les `{{var}}` dans un email |
 | `getFolderAttachments(folderId)` | Liste les blobs d'un dossier Drive (pour PJ) |
-| `addSuiviLoyer(tenant, chambre, moisNom, montant)` | Met à jour l'onglet Suivi Loyers |
+| `addSuiviLoyer(tenant, chambre, moisNom, montant)` | Enregistre la quittance dans `Journal Loyers` (une ligne par locataire) et recalcule la cellule de `Suivi Loyers` |
+| `quittancesEnregistreesPourMois(mois)` / `quittanceEnregistreePourLocataire(entrees, tenant)` | « Quittance déjà envoyée » par locataire (journal, ou ancien suivi en lecture seule) |
+| `migrerSuiviLoyers()` / `importerHistoriqueSuiviLoyers(journal)` | Migration idempotente de l'ancien suivi vers le journal |
+| `migrerDonnees()` / `menuMigrerDonnees()` | Lance les migrations : loyers + purge des liens de signature |
+| `parseCSVBanque(csv, mapping)` / `estMensualitePret(desc)` | Import bancaire : débits seulement, mensualités de prêt écartées |
+| `interetsAVerifier(data)` / `menuVerifierInterets()` | Contrôle des intérêts d'emprunt saisis hors tableau d'amortissement |
 | `MOIS_FR` | Tableau des noms de mois en français |
 | `CATEGORIES_CHARGES_LIST` | Liste des catégories comptables (Code_Compta.gs) |
 | `getStatutColName(sheet)` | Résout le nom de la colonne A (`Actif`, sinon `STATUT`) |
@@ -760,7 +800,12 @@ Une campagne `CANCELLED` ou `REJECTED` ne protège rien : elle ne bloque pas la 
     écrasé, pas seulement le PDF.
 15. **Ne jamais rattacher une donnée durable au numéro de ligne** : l'onglet `Locataires` se trie et
     se complète. Les campagnes de signature se rattachent au dossier (§5.11) ; toute nouvelle
-    fonctionnalité qui mémorise un locataire doit faire de même.
+    fonctionnalité qui mémorise un locataire doit faire de même (c'est le cas de `Journal Loyers`).
+16. **Aucun lien porteur dans le Sheet** : le lien de signature du bailleur se relit à la demande,
+    jamais stocké (cf. §3.8). La web app est servie sans `XFrameOptionsMode.ALLOWALL` : elle ne
+    s'affiche pas dans une iframe tierce. Ne pas réintroduire l'un ou l'autre.
+17. **Intérêts d'emprunt** : uniquement via le tableau d'amortissement. Ne pas rajouter de mot-clé
+    bancaire vers cette catégorie dans `MOTS_CLES_CATEGORIE` (double comptage de la mensualité).
 
 ---
 
