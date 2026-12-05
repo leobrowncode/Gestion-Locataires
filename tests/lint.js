@@ -19,7 +19,7 @@ const vm = require('vm');
 const harness = require('./harness');
 
 const RACINE = path.join(__dirname, '..');
-const FICHIERS_HTML = ['Mobile.html', 'Compta_Form.html', 'Compta_CSV.html', 'Compta_Amort.html'];
+const FICHIERS_HTML = ['Mobile.html', 'Compta_Form.html', 'Compta_CSV.html', 'Compta_Amort.html', 'Styles.html'];
 
 /** Motifs de secrets qui ne doivent jamais être versionnés. */
 const MOTIFS_SECRETS = [
