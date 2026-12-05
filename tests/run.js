@@ -1982,6 +1982,237 @@ test('signature : liste limitée aux actifs et à ceux sans date de fin', () => 
 });
 
 // ---------------------------------------------------------------------------
+// Interface : menu, web app, pages HTML
+// ---------------------------------------------------------------------------
+
+const fs = require('fs');
+const path = require('path');
+const RACINE = path.join(__dirname, '..');
+const PAGES_HTML = ['Mobile.html', 'Compta_Form.html', 'Compta_CSV.html', 'Compta_Amort.html'];
+
+/** Noms de toutes les fonctions déclarées au niveau global des .gs. */
+function fonctionsServeur() {
+  const noms = new Set();
+  harness.TOUS_LES_GS.forEach((nom) => {
+    const source = fs.readFileSync(path.join(RACINE, nom), 'utf8');
+    for (const m of source.matchAll(/^function\s+([A-Za-z_$][\w$]*)\s*\(/gm)) noms.add(m[1]);
+  });
+  return noms;
+}
+
+/**
+ * Méthodes enchaînées après `google.script.run` (`.a(...).b(...)`), en sautant
+ * le contenu des parenthèses : les callbacks n'appartiennent pas à la chaîne.
+ */
+function chaineDAppels(source, i) {
+  const noms = [];
+  for (;;) {
+    while (/\s/.test(source[i])) i++;
+    if (source[i] !== '.') return noms;
+    i++;
+    while (/\s/.test(source[i])) i++;
+    const m = /^[A-Za-z_$][\w$]*/.exec(source.slice(i));
+    if (!m) return noms;
+    noms.push(m[0]);
+    i += m[0].length;
+    while (/\s/.test(source[i])) i++;
+    if (source[i] === '[') return noms;
+    if (source[i] !== '(') return noms;
+    let profondeur = 0;
+    let guillemet = null;
+    for (; i < source.length; i++) {
+      const c = source[i];
+      if (guillemet) {
+        if (c === '\\') i++;
+        else if (c === guillemet) guillemet = null;
+      } else if (c === '\'' || c === '"' || c === '`') guillemet = c;
+      else if (c === '(') profondeur++;
+      else if (c === ')' && --profondeur === 0) { i++; break; }
+    }
+  }
+}
+
+/** Ui factice : enregistre l'arbre du menu construit par onOpen. */
+function uiFactice() {
+  function menu(titre) {
+    const m = { titre, entrees: [] };
+    m.addItem = (libelle, fn) => { m.entrees.push({ libelle, fn }); return m; };
+    m.addSeparator = () => { m.entrees.push('-'); return m; };
+    m.addSubMenu = (sous) => { m.entrees.push({ sousMenu: sous }); return m; };
+    m.addToUi = () => { ui.menus.push(m); };
+    return m;
+  }
+  const ui = { menus: [], createMenu: menu };
+  return ui;
+}
+
+function handlersDuMenu(m, acc) {
+  acc = acc || [];
+  m.entrees.forEach((e) => {
+    if (e === '-') return;
+    if (e.sousMenu) handlersDuMenu(e.sousMenu, acc);
+    else acc.push(e.fn);
+  });
+  return acc;
+}
+
+test('menu : sous-menus par usage, chaque entrée pointe vers une fonction existante', () => {
+  const env = harness.creerEnvironnement();
+  const ui = uiFactice();
+  env.ctx.SpreadsheetApp.getUi = () => ui;
+  env.ctx.onOpen();
+
+  assertEgal(ui.menus.length, 1, 'un seul menu ajouté');
+  const racine = ui.menus[0];
+  const sousMenus = racine.entrees.filter((e) => e.sousMenu).map((e) => e.sousMenu.titre);
+  assertEgal(sousMenus.join(' | '),
+    'Quittances et loyers | Locataires et rotations | Documents bail et EDL | Comptabilité | Réglages',
+    'regroupement par usage');
+
+  const serveur = fonctionsServeur();
+  const handlers = handlersDuMenu(racine);
+  handlers.forEach((fn) => assert(serveur.has(fn), 'fonction de menu absente : ' + fn));
+  assertEgal(new Set(handlers).size, handlers.length, 'aucune entrée en double');
+});
+
+test('menu : aucun point d\'entrée historique n\'a disparu', () => {
+  const env = harness.creerEnvironnement();
+  const ui = uiFactice();
+  env.ctx.SpreadsheetApp.getUi = () => ui;
+  env.ctx.onOpen();
+  const handlers = handlersDuMenu(ui.menus[0]);
+  [
+    'menuGenererBail', 'menuGenererEDL', 'menuGenererBailEtEDL', 'menuDemandePieces',
+    'menuEnvoyerDossierLocation', 'menuGenererQuittance', 'menuGenererQuittancesGroupees',
+    'menuEnvoyerAttestationAssurance', 'menuEnvoyerEnSignature', 'menuActualiserStatutsSignature',
+    'menuAnnulerSignature', 'menuRepondrePreavis', 'menuEnvoyerEDLAmi',
+    'menuArchiverDossiersInactifs', 'menuReparerSuiviLoyers', 'menuAjouterCharge',
+    'menuImporterCSV', 'menuImporterAmortissement', 'menuActualiserBilan'
+  ].forEach((fn) => assert(handlers.indexOf(fn) !== -1, 'entrée de menu perdue : ' + fn));
+
+  const serveur = fonctionsServeur();
+  ['triggerArchivageMensuel', 'triggerSuiviSignatures', 'installerTriggerArchivage',
+   'installerTriggerSignatures', 'doGet'].forEach((fn) =>
+    assert(serveur.has(fn), 'point d\'entrée de déclencheur ou web app absent : ' + fn));
+});
+
+test('pages HTML : chaque appel google.script.run vise une fonction serveur', () => {
+  const serveur = fonctionsServeur();
+  const techniques = new Set(['withSuccessHandler', 'withFailureHandler', 'withUserObject', 'apply']);
+  PAGES_HTML.forEach((nom) => {
+    const html = fs.readFileSync(path.join(RACINE, nom), 'utf8');
+    const appeles = new Set();
+    let i = html.indexOf('google.script.run');
+    while (i !== -1) {
+      chaineDAppels(html, i + 'google.script.run'.length).forEach((fn) => {
+        if (!techniques.has(fn)) appeles.add(fn);
+      });
+      i = html.indexOf('google.script.run', i + 1);
+    }
+    // Noms passés en chaîne à run() / confirmRun() dans la web app
+    for (const m of html.matchAll(/'(web[A-Z]\w*)'/g)) appeles.add(m[1]);
+    assert(appeles.size > 0, nom + ' : aucun appel serveur détecté');
+    appeles.forEach((fn) => assert(serveur.has(fn), nom + ' appelle une fonction absente : ' + fn));
+  });
+});
+
+test('pages HTML : styles partagés inclus, aucun modèle dans le JavaScript', () => {
+  PAGES_HTML.forEach((nom) => {
+    const html = fs.readFileSync(path.join(RACINE, nom), 'utf8');
+    assertContient(html, "<?!= include('Styles') ?>", nom + ' inclut Styles.html');
+    for (const bloc of html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)) {
+      assertAbsent(bloc[1], '<?', nom + ' : pas de balise de modèle dans un script');
+    }
+  });
+  const styles = fs.readFileSync(path.join(RACINE, 'Styles.html'), 'utf8');
+  assertContient(styles, 'IBM Plex Sans', 'police IBM Plex Sans');
+  assertContient(styles, 'IBM Plex Mono', 'police IBM Plex Mono');
+  [...PAGES_HTML, 'Styles.html'].forEach((nom) => {
+    const html = fs.readFileSync(path.join(RACINE, nom), 'utf8');
+    assert(!/\bInter\b/.test(html), nom + ' : la police Inter est exclue');
+  });
+  const claspignore = fs.readFileSync(path.join(RACINE, '.claspignore'), 'utf8');
+  assertContient(claspignore, '!Styles.html', 'Styles.html poussé par clasp');
+});
+
+function envAvecTemplatePreavis(locataire) {
+  const env = harness.creerEnvironnement(locataire ? { locataires: [locataire] } : {});
+  env.onglets.set('Templates', new (require('./stubs').FakeSheet)('Templates', [
+    ['NOM_TEMPLATE', 'OBJET', 'CORPS'],
+    ['REPONSE_PREAVIS', 'Préavis {{Locataire_Nom}}', '<p>Sortie le {{Date_Fin}}, dernier loyer {{Dernier_Loyer}}</p>']
+  ]));
+  const brouillons = [];
+  env.ctx.GmailApp.createDraft = (to, objet, texte, options) => {
+    brouillons.push({ to, objet, options });
+    return { getId: () => 'draft' };
+  };
+  return { env, brouillons };
+}
+
+test('web app : réponse au préavis en brouillon, refusée sans Date_Fin', () => {
+  const sansDate = envAvecTemplatePreavis();
+  assertLeve(() => sansDate.env.ctx.webRepondrePreavis(2), 'Date_Fin', 'Date_Fin exigée');
+  assertEgal(sansDate.brouillons.length, 0, 'aucun brouillon sans Date_Fin');
+
+  const loc = Object.assign(locataireSortie(), { Dernier_Loyer: 542.6 });
+  const { env, brouillons } = envAvecTemplatePreavis(loc);
+  const res = env.ctx.webRepondrePreavis(2);
+  assert(res.ok, 'réponse ok');
+  assertEgal(brouillons.length, 1, 'un brouillon');
+  assertEgal(brouillons[0].to, 'marie.dupont@example.com', 'adressé au locataire');
+  assertContient(brouillons[0].options.htmlBody, '31/08/2027', 'date de sortie');
+  assertContient(brouillons[0].options.htmlBody, '542,60', 'dernier loyer proratisé');
+});
+
+test('web app : lien de l\'EDL à l\'ami, même brouillon que le menu', () => {
+  const { env, brouillons } = envAvecTemplateAmi('<p>{{Lien_EDL}}</p>');
+  const res = env.ctx.webEnvoyerEDLAmi(2);
+  assert(res.ok, 'réponse ok');
+  assertEgal(brouillons.length, 1, 'un brouillon');
+  assertEgal(brouillons[0].to, 'ami@example.com', 'adressé à l\'ami');
+  assertContient(brouillons[0].options.htmlBody, env.ids.edlTravail, 'lien du Doc de travail');
+});
+
+test('web app : la liste des locataires expose la date de sortie', () => {
+  const env = harness.creerEnvironnement({ locataires: [locataireSortie(), Object.assign(locataireBase(), {
+    Locataire_Nom: 'MARTIN Paul', Chambre: 3
+  }), Object.assign(locataireBase(), { Locataire_Nom: 'PETIT Jean', Chambre: 1, 'Date_Fin': ' 30/06/2027 ' })] });
+  const liste = env.ctx.webGetTenants();
+  assertEgal(liste[0].dateFin, '31/08/2027', 'date de sortie formatée');
+  assertEgal(liste[1].dateFin, '', 'vide sans Date_Fin');
+  assertEgal(liste[2].dateFin, '30/06/2027', 'date saisie en texte');
+});
+
+test('quittance 1 clic : un envoi en cours bloque le second, le verrou est toujours rendu', () => {
+  const env = harness.creerEnvironnement({ locataires: [Object.assign(locataireBase(), { Actif: false })] });
+  let envois = 0;
+  env.ctx.GmailApp.sendEmail = () => { envois++; };
+
+  env.lockService._etat.occupe = true;
+  assertLeve(() => env.ctx.webEnvoyerQuittanceDirecte(2, false), 'déjà en cours', 'second envoi refusé');
+  assertEgal(envois, 0, 'aucun email');
+
+  env.lockService._etat.occupe = false;
+  assertLeve(() => env.ctx.webEnvoyerQuittanceDirecte(2, false), 'inactif', 'garde-fous inchangés');
+  assertEgal(env.lockService._etat.occupe, false, 'verrou rendu après une erreur');
+  assertEgal(env.lockService._etat.relaches, 1, 'verrou relâché une fois');
+});
+
+test('panneau : ligne active hors onglet Locataires → 0', () => {
+  const env = harness.creerEnvironnement();
+  env.ctx.SpreadsheetApp.getActiveSpreadsheet().getActiveSheet = () => ({ getName: () => 'Config' });
+  assertEgal(env.ctx.webGetLigneActive(), 0, 'autre onglet');
+  env.ctx.SpreadsheetApp.getActiveSpreadsheet().getActiveSheet = () => ({
+    getName: () => 'Locataires', getActiveRange: () => ({ getRow: () => 3 })
+  });
+  assertEgal(env.ctx.webGetLigneActive(), 3, 'ligne de l\'onglet Locataires');
+  env.ctx.SpreadsheetApp.getActiveSpreadsheet().getActiveSheet = () => ({
+    getName: () => 'Locataires', getActiveRange: () => ({ getRow: () => 1 })
+  });
+  assertEgal(env.ctx.webGetLigneActive(), 0, 'ligne d\'en-tête ignorée');
+});
+
+// ---------------------------------------------------------------------------
 // Exécution
 // ---------------------------------------------------------------------------
 
